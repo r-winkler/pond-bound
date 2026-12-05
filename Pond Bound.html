@@ -1,0 +1,2288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pond Bound</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;700&family=Grandstander:wght@700;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Layout idea: a full-bleed storybook diorama. The HUD is quiet ink chips and paper buttons pinned to the edges; the only loud thing is the yellow title. */
+  --ink:#12303a; --ink-soft:rgba(18,48,58,.84); --paper:#fffaf0; --duck:#ffd23f; --beak:#f47b2a; --reed:#3c8a52;
+  --sky-top:#a9def0; --sky-low:#f1f7dc;
+  --display:"Grandstander","Comic Sans MS","Trebuchet MS",sans-serif;
+  --body:"Figtree",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --edge:2px solid var(--ink); --lift:3px 3px 0 var(--ink);
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:linear-gradient(var(--sky-top),#d6eee9 58%,var(--sky-low));color:var(--ink);font:500 15px/1.45 var(--body);overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--beak);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#stage{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#stage.drag{cursor:grabbing}
+#stage.aim{cursor:pointer}
+</style>
+<canvas id="stage" aria-label="Pond Bound playfield"></canvas>
+
+<style>
+.top{position:fixed;top:12px;left:16px;right:16px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;pointer-events:none}
+.top>*{pointer-events:auto}
+.brand{display:flex;align-items:baseline;gap:10px;background:var(--ink-soft);color:var(--paper);padding:6px 14px 5px;border-radius:999px}
+.wordmark{font:900 19px/1 var(--display);color:var(--duck);letter-spacing:.01em}
+.level{font-size:13px;opacity:.85;white-space:nowrap}
+.right{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;margin-left:auto}
+.tally{display:flex;gap:6px}
+.chip{background:var(--ink-soft);color:var(--paper);padding:6px 12px;border-radius:999px;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.chip b{font:700 15px/1 var(--display);color:var(--duck)}
+.chip.goal b{color:var(--paper)}
+.controls{display:flex;gap:6px}
+.ctl{min-width:38px;height:38px;padding:0 9px;border:var(--edge);border-radius:12px;background:var(--paper);box-shadow:2px 2px 0 var(--ink);font:700 15px/1 var(--display);display:grid;place-items:center}
+.ctl:active{transform:translate(2px,2px);box-shadow:none}
+.ctl.on{background:var(--duck)}
+.ctl svg{width:19px;height:19px;display:block}
+.in-menu .tally,.in-menu .dock{visibility:hidden}
+.in-menu .level{display:none}
+@media (max-width:980px){.level{display:none}}
+@media (max-width:760px){.brand{display:none}}
+@media (max-width:600px){.chip{padding:5px 9px}}
+@media (max-height:480px){.top{top:6px}.ctl{min-width:34px;height:34px}}
+</style>
+<header class="top" id="top">
+  <div class="brand"><span class="wordmark">Pond Bound</span><span class="level" id="lvl-label">Level 1</span></div>
+  <div class="right">
+    <div class="tally" aria-live="polite">
+      <span class="chip"><b id="st-home">0</b> <span data-i18n="of">of</span> <span id="st-total">6</span> <span data-i18n="homeWord">home</span></span>
+      <span class="chip goal"><span data-i18n="need">need</span> <b id="st-need">5</b></span>
+      <span class="chip"><b id="st-lost">0</b> <span data-i18n="lost">lost</span></span>
+    </div>
+    <div class="controls">
+      <button class="ctl" id="btn-pause" title="Pause (Space)" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><path id="ico-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+      <button class="ctl" id="btn-speed" title="Game speed (F)" aria-label="Game speed">1×</button>
+      <button class="ctl" id="btn-restart" title="Restart level (R)" aria-label="Restart level"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></svg></button>
+      <button class="ctl on" id="btn-follow" title="Camera follows the ducklings (C)" aria-label="Camera follows the ducklings" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+      <button class="ctl" id="btn-sound" title="Sound" aria-label="Sound"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4z" fill="currentColor"/><path id="snd-w1" d="M15.5 9.5a3.5 3.5 0 0 1 0 5"/><path id="snd-w2" d="M18.2 7a7 7 0 0 1 0 10"/><path id="snd-x" d="M16 9.5l5 5M21 9.5l-5 5" style="display:none"/></svg></button>
+      <button class="ctl" id="btn-levels" title="All levels" aria-label="All levels"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z"/></svg></button>
+      <button class="ctl" id="btn-lang" title="Language" aria-label="Language">EN</button>
+      <button class="ctl" id="btn-help" title="How to play" aria-label="How to play">?</button>
+    </div>
+  </div>
+</header>
+
+<style>
+.hint{position:fixed;top:var(--hint-top,66px);left:50%;transform:translateX(-50%);width:max-content;max-width:min(560px,calc(100% - 32px));background:var(--paper);border:var(--edge);border-radius:14px;box-shadow:var(--lift);padding:8px 14px 8px 12px;font-size:14px;display:flex;gap:9px;align-items:flex-start;transition:opacity .3s;pointer-events:none}
+.hint::before{content:"";flex:none;width:10px;height:10px;margin-top:5px;border-radius:50%;background:var(--duck);border:2px solid var(--ink)}
+.hint.off{opacity:0}
+.quack{position:fixed;left:0;top:0;font:900 18px/1 var(--display);background:var(--paper);border:var(--edge);border-radius:14px 14px 14px 3px;padding:6px 10px 4px;pointer-events:none;transition:opacity .25s;will-change:transform}
+.quack.off{opacity:0}
+.edge{position:fixed;top:44%;left:10px;width:50px;height:50px;border:var(--edge);border-radius:50%;background:var(--duck);box-shadow:var(--lift);display:grid;place-items:center;padding:0}
+.edge.r{left:auto;right:10px}
+.edge svg{width:26px;height:26px}
+.edge:active{transform:translate(3px,3px);box-shadow:none}
+@media (max-width:600px){.hint{font-size:13px}}
+@media (max-height:480px){.hint{font-size:13px;padding:5px 12px 5px 10px}}
+</style>
+<div class="hint off" id="hint" role="status"></div>
+<button class="edge" id="sit-marker" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/></svg></button>
+<div class="quack off" id="quack" data-i18n="quack">Quack!</div>
+
+<style>
+.dock{position:fixed;left:0;right:0;bottom:12px;display:flex;flex-direction:column;align-items:center;gap:7px;padding:0 16px;pointer-events:none}
+.tip{background:var(--ink-soft);color:var(--paper);padding:4px 12px;border-radius:999px;font-size:13px;text-align:center;transition:background .2s}
+.tip.warn{background:var(--beak);color:var(--ink);font-weight:700}
+.skills{display:flex;gap:8px;pointer-events:auto;max-width:100%}
+.skill{position:relative;flex:0 1 78px;min-width:0;width:78px;padding:9px 4px 6px;border:var(--edge);border-radius:16px;background:var(--paper);box-shadow:var(--lift);display:grid;justify-items:center;gap:3px;transition:transform .08s,box-shadow .08s,background .12s}
+.skill svg{width:26px;height:26px;display:block}
+.skill .nm{font:700 14px/1 var(--display)}
+.skill .ct{position:absolute;top:-9px;right:-7px;min-width:24px;height:24px;padding:0 6px;border-radius:999px;background:var(--ink);color:var(--duck);font:700 14px/24px var(--display);font-variant-numeric:tabular-nums}
+.skill kbd{font:500 11px/1 var(--body);opacity:.55}
+.skill.on{background:var(--duck);transform:translate(3px,3px);box-shadow:none}
+.skill.empty{opacity:.45}
+.skill.call{background:#ffe9c9}
+@media (max-width:600px){.skills{gap:6px}.skill{width:62px;padding:8px 2px 6px}.skill kbd{display:none}.skill .nm{font-size:12px}.tip{font-size:12px}}
+@media (max-height:480px){.dock{bottom:7px;gap:4px}.skill{width:68px;padding:5px 2px 4px;border-radius:13px}.skill svg{width:20px;height:20px}.skill kbd{display:none}.skill .nm{font-size:12px}.skill .ct{top:-7px;height:21px;min-width:21px;line-height:21px;font-size:13px}.tip{font-size:12px;padding:2px 10px}}
+</style>
+<div class="dock" id="dock">
+  <div class="tip" id="tip"></div>
+  <nav class="skills" aria-label="Skills">
+    <button class="skill" id="sk-build" data-skill="build"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h5v-5h5v-5h5V5h3"/></svg><span class="nm" data-i18n="build">Build</span><span class="ct" id="ct-build">0</span><kbd>1</kbd></button>
+    <button class="skill" id="sk-dig" data-skill="dig"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/></svg><span class="nm" data-i18n="dig">Dig</span><span class="ct" id="ct-dig">0</span><kbd>2</kbd></button>
+    <button class="skill" id="sk-sit" data-skill="sit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/></svg><span class="nm" data-i18n="sit">Sit</span><span class="ct" id="ct-sit">0</span><kbd>3</kbd></button>
+    <button class="skill" id="sk-flutter" data-skill="flutter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19C5 8 15 6 19 14"/><path d="M20 8l-1 6-6-1"/></svg><span class="nm" data-i18n="flutter">Flutter</span><span class="ct" id="ct-flutter">0</span><kbd>4</kbd></button>
+    <button class="skill" id="sk-dive" data-skill="dive"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M12 12v8"/><path d="M8 16l4 4 4-4"/></svg><span class="nm" data-i18n="dive">Dive</span><span class="ct" id="ct-dive">0</span><kbd>5</kbd></button>
+    <button class="skill call" id="sk-call" data-skill="call"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v10h-9l-5 4v-4H4z"/><path d="M12 8v3"/><path d="M12 13.2v.1"/></svg><span class="nm" data-i18n="call">Call</span><span class="ct" id="ct-call">0</span><kbd>6</kbd></button>
+  </nav>
+</div>
+
+<style>
+.card{position:fixed;left:max(16px,4vw);top:50%;transform:translateY(-50%);width:min(400px,calc(100% - 32px));max-height:calc(100% - 24px);overflow:auto;background:var(--paper);border:var(--edge);border-radius:22px;box-shadow:6px 6px 0 var(--ink);padding:26px 26px 22px;display:grid;gap:14px;z-index:5;touch-action:pan-y}
+.title{margin:0 0 2px;font:900 clamp(52px,11vw,76px)/.86 var(--display);color:var(--duck);-webkit-text-stroke:2.5px var(--ink);text-shadow:4px 4px 0 var(--ink);transform:rotate(-4deg);transform-origin:left bottom;letter-spacing:-.01em;text-wrap:balance}
+.title.small{font-size:clamp(40px,9vw,56px)}
+.lede{margin:0;font-size:16px}
+.levels{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.lv{width:100%;display:grid;justify-items:center;gap:3px;border:var(--edge);border-radius:13px;background:#fff;box-shadow:2px 2px 0 var(--ink);padding:7px 2px 6px}
+.lv:active{transform:translate(2px,2px);box-shadow:none}
+.lv .num{font:900 19px/1 var(--display);padding-top:3px}
+.lv.done{background:#fff1bd}
+.stars{display:flex;gap:2px}
+.stars i{width:12px;height:12px;background:#d8d2c2;clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+.stars i.on{background:#e69a00}
+.stars.big{gap:5px}.stars.big i{width:30px;height:30px}
+.sum{margin:0;font:700 14px/1.3 var(--display)}
+.how{margin:0;padding-left:20px;display:grid;gap:4px}
+.how b{font-weight:700}
+.legend{margin:0;display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:14px;border-top:var(--edge);padding-top:12px}
+.legend dt{font:700 14px/1.45 var(--display)}
+.legend dd{margin:0}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+.go{border:var(--edge);border-radius:14px;background:var(--duck);box-shadow:var(--lift);padding:11px 22px 9px;font:900 18px/1 var(--display)}
+.go.plain{background:#fff}
+.go:active{transform:translate(3px,3px);box-shadow:none}
+.note{margin:0;font-size:13px;opacity:.75}
+.rotate{display:none}
+@media (orientation:portrait) and (max-width:600px){.rotate{display:block}}
+@media (max-width:600px){.card{left:16px;padding:20px 18px 18px}}
+@media (max-height:480px){.card{padding:14px 18px;gap:9px}.title,.title.small{font-size:38px;text-shadow:3px 3px 0 var(--ink)}.title br{display:none}.lede{font-size:14px}.lv{padding:4px 2px 4px}.lv .num{font-size:16px}.levels{grid-template-columns:repeat(10,1fr);gap:6px}}
+</style>
+<section class="card" id="menu" aria-labelledby="menu-title">
+  <h1 class="title" id="menu-title">Pond <br>Bound</h1>
+  <p class="lede" data-i18n="lede"></p>
+  <ol class="levels" id="levels"></ol>
+  <p class="sum" id="star-sum"></p>
+  <p class="note rotate" data-i18n="rotate"></p>
+  <p class="note" data-i18n="menuNote"></p>
+</section>
+<section class="card" id="help" hidden aria-labelledby="help-title">
+  <h1 class="title small" id="help-title" data-i18n="howTitle"></h1>
+  <ol class="how">
+    <li data-i18n-html="how1"></li>
+    <li data-i18n="how2"></li>
+    <li data-i18n="how3"></li>
+    <li data-i18n="how4"></li>
+  </ol>
+  <dl class="legend">
+    <dt data-i18n="build"></dt><dd data-i18n="lgBuild"></dd>
+    <dt data-i18n="dig"></dt><dd data-i18n="lgDig"></dd>
+    <dt data-i18n="sit"></dt><dd data-i18n="lgSit"></dd>
+    <dt data-i18n="flutter"></dt><dd data-i18n="lgFlutter"></dd>
+    <dt data-i18n="dive"></dt><dd data-i18n="lgDive"></dd>
+    <dt data-i18n="call"></dt><dd data-i18n="lgCall"></dd>
+  </dl>
+  <div class="row"><button class="go" id="btn-help-close" data-i18n="gotIt"></button></div>
+</section>
+<section class="card" id="end" hidden aria-labelledby="end-title">
+  <h1 class="title small" id="end-title"></h1>
+  <div class="stars big" id="end-stars"><i></i><i></i><i></i></div>
+  <p class="lede" id="end-text"></p>
+  <div class="row">
+    <button class="go" id="btn-next" data-i18n="next"></button>
+    <button class="go plain" id="btn-again"></button>
+    <button class="go plain" id="btn-end-levels" data-i18n="levels"></button>
+  </div>
+</section>
+<section class="card" id="nogl" hidden>
+  <h1 class="title small">Pond Bound</h1>
+  <p class="lede" data-i18n="nogl">The 3D view could not start. This game needs WebGL and the Three.js library.</p>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+'use strict';
+// ===== Pond Bound: game rules (no rendering in here) =====
+// World units are cells. x grows to the right, y grows upward. A duck's (x, y) is the middle of its feet.
+const AIR = 0, EARTH = 1, SAND = 2, STONE = 3, TWIG = 4, WATER = 5, ROAD = 6;
+
+const HW = 0.35;          // half width of a duckling
+const WALK = 2.2;         // cells per second
+const SWIM = 1.9, CUR = 1.3;   // a current adds CUR and decides the direction
+const GRAV = 30, VTERM = 14;
+const FLOAT = 0.5;        // how high the feet sit inside the top water cell
+const T_BUILD = 1.4, SLABS = 5;
+const T_DIG = 0.7;
+const FL_UP = 11.5, FL_G = 18, FL_VX = 3.2;
+const DIVE_SPEED = 2.6, DIVE_MAX = 7;
+const MAMA_SPEED = 2.6, MAMA_CHAIN_SPEED = 2.0, MAMA_ASC = 10, MAMA_DESC = 8;
+const LINK = 3.0, GAP = 1.2;                   // chain: how far a duckling can be from the one ahead, and how close it walks up
+const CAR_PERIOD = 5, CAR_SPEED = 10, CAR_Z0 = -27, CAR_HALF = 1.6;
+const FOX_SPEED = 1.7, FOX_CHASE = 2.7, FOX_SCARE = 7, FOX_REACH = 0.8;
+
+// Turns a level from levels.js (a text map plus a few numbers) into a playable grid.
+function makeLevel(def) {
+  const rows = def.map, H = rows.length, W = rows[0].length;
+  const cells = new Uint8Array(W * H), flow = new Int8Array(W * H), goal = new Uint8Array(W * H);
+  let nest = null, gx0 = W, gx1 = -1;
+  const dens = [];
+  for (let r = 0; r < H; r++) {
+    if (rows[r].length !== W) throw new Error('Level "' + def.name.en + '": row ' + (r + 1) + ' has a different length');
+    const y = H - 1 - r;
+    for (let x = 0; x < W; x++) {
+      const c = rows[r][x];
+      let t = AIR;
+      if (c === '#') t = EARTH; else if (c === ':') t = SAND; else if (c === 'R') t = STONE; else if (c === '=') t = TWIG;
+      else if (c === '_') t = ROAD;
+      else if (c === '~') t = WATER;
+      else if (c === '>') { t = WATER; flow[y * W + x] = 1; }
+      else if (c === '<') { t = WATER; flow[y * W + x] = -1; }
+      else if (c === '%') { t = WATER; goal[y * W + x] = 1; gx0 = Math.min(gx0, x); gx1 = Math.max(gx1, x); }
+      else if (c === 'N') nest = { x: x + 0.5, y };
+      else if (c === 'F') dens.push({ cx: x, y });
+      cells[y * W + x] = t;
+    }
+  }
+  if (!nest) throw new Error('Level "' + def.name.en + '" has no nest (N)');
+  if (gx1 < 0) throw new Error('Level "' + def.name.en + '" has no home pond (%)');
+  const at = (x, y) => (x < 0 || x >= W) ? STONE : (y < 0 || y >= H) ? AIR : cells[y * W + x];
+  const hard = (x, y) => { const t = at(x, y); return t !== AIR && t !== WATER; };
+  // a road is a run of road cells with open air above; one car at a time crosses it from the back to the front
+  const roads = [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (cells[y * W + x] !== ROAD || at(x, y + 1) !== AIR) continue;
+    let x1 = x; while (x1 + 1 < W && cells[y * W + x1 + 1] === ROAD && at(x1 + 1, y + 1) === AIR) x1++;
+    roads.push({ x0: x, x1, y: y + 1, cx: (x + x1 + 1) / 2, half: Math.min(1.3, (x1 - x + 1) / 2 - 0.2), offset: roads.length * 1.7 });
+    x = x1;
+  }
+  // a fox patrols the flat ground around its den, at most six cells to either side
+  const foxes = dens.map(d => {
+    const flatAt = c => hard(c, d.y - 1) && !hard(c, d.y) && !hard(c, d.y + 1);
+    let x0 = d.cx, x1 = d.cx;
+    while (d.cx - x0 < 6 && flatAt(x0 - 1)) x0--;
+    while (x1 - d.cx < 6 && flatAt(x1 + 1)) x1++;
+    return { x: d.cx + 0.5, y: d.y, x0, x1 };
+  });
+  return {
+    W, H, cells, flow, goal, gx0, gx1, roads, foxes,
+    name: def.name, chain: !!def.chain,
+    nest, spawn: { x: nest.x + 1.1, y: nest.y },
+    mamaX: (gx0 + gx1 + 1) / 2,
+    total: def.total, need: def.need,
+    skills: Object.assign({ build: 0, dig: 0, sit: 0, flutter: 0, dive: 0, call: 0 }, def.skills),
+    hints: def.hints || [],
+    mamaStart: 0.8, spawnStart: 2.0, spawnEvery: def.every || 1.3
+  };
+}
+
+class Game {
+  constructor(L) {
+    this.L = L; this.W = L.W; this.H = L.H;
+    this.g = L.cells.slice();
+    this.t = 0;
+    this.ducks = [];
+    this.spawned = 0; this.saved = 0; this.lost = 0;
+    this.skills = Object.assign({}, L.skills);
+    this.mama = { x: L.nest.x + 2.2, y: L.nest.y, dir: 1, mode: 'walk', moving: false, waiting: false };
+    this.foxes = L.foxes.map(f => ({ x: f.x, y: f.y, x0: f.x0, x1: f.x1, den: f.x, dir: 1, scared: 0, rest: 0, hidden: false, chase: false }));
+    this.nextSpawn = L.spawnStart;
+    this.gridVersion = 0; this.twigCount = 0;
+    this.over = false; this.won = false;
+    this.events = [];
+  }
+
+  type(x, y) {
+    if (x < 0 || x >= this.W) return STONE;
+    if (y < 0 || y >= this.H) return AIR;
+    return this.g[y * this.W + x];
+  }
+  put(x, y, t) {
+    if (x < 0 || x >= this.W || y < 0 || y >= this.H) return;
+    this.g[y * this.W + x] = t; this.gridVersion++;
+    if (t === TWIG) this.twigCount++;
+  }
+  solid(x, y) { const t = this.type(x, y); return t !== AIR && t !== WATER; }
+  water(x, y) { return this.type(x, y) === WATER; }
+  flowAt(x, y) { return (x < 0 || x >= this.W || y < 0 || y >= this.H) ? 0 : this.L.flow[y * this.W + x]; }
+  diggable(x, y) { const t = this.type(x, y); return t === SAND || t === TWIG; }
+  supported(d) {
+    const fy = Math.round(d.y);
+    return this.solid(Math.floor(d.x - HW), fy - 1) || this.solid(Math.floor(d.x + HW), fy - 1);
+  }
+  emit(type, x, y) { this.events.push({ type, x, y }); }
+  active(d) { return d.state !== 'home' && d.state !== 'lost'; }
+  out() { let n = 0; for (const d of this.ducks) if (this.active(d)) n++; return n; }
+
+  // ---------- player actions ----------
+  // Returns { ok, why }. why is one of: none, state, hard, blocked, shallow.
+  assign(skill, d) {
+    if (!this.active(d)) return { ok: false, why: 'state' };
+    if (d.state === 'sit') { d.state = 'walk'; return { ok: true, stood: true }; }
+    if (!(this.skills[skill] > 0)) return { ok: false, why: 'none' };
+    const fy = Math.round(d.y);
+    if (skill === 'build') {
+      if (d.state !== 'walk') return { ok: false, why: 'state' };
+      const cx = Math.floor(d.x), dd = d.dir;
+      if (this.solid(cx + dd, fy) || this.solid(cx + dd, fy + 1) || this.solid(cx + 2 * dd, fy + 1) || this.solid(cx, fy + 1))
+        return { ok: false, why: 'blocked' };
+      d.x = cx + 0.5; d.state = 'build'; d.timer = T_BUILD; d.slabs = SLABS;
+    } else if (skill === 'dig') {
+      if (d.state !== 'walk') return { ok: false, why: 'state' };
+      // the shaft is two cells wide; pick the pair of columns under the duckling that is all sand if there is one
+      const r = fy - 1, b0 = Math.max(1, Math.min(this.W - 1, Math.round(d.x)));
+      const can = b => { const sl = this.solid(b - 1, r), sr = this.solid(b, r); return (sl || sr) && (!sl || this.diggable(b - 1, r)) && (!sr || this.diggable(b, r)); };
+      const full = b => this.diggable(b - 1, r) && this.diggable(b, r);
+      let b = -1;
+      for (const c of [b0, d.x < b0 ? b0 - 1 : b0 + 1, d.x < b0 ? b0 + 1 : b0 - 1]) if (c >= 1 && c <= this.W - 1 && Math.abs(c - d.x) <= 1 && full(c)) { b = c; break; }
+      if (b < 0 && can(b0)) b = b0;
+      if (b < 0) return { ok: false, why: 'hard' };
+      d.x = b; d.digB = b; d.state = 'dig'; d.timer = T_DIG;
+    } else if (skill === 'sit') {
+      if (d.state !== 'walk') return { ok: false, why: 'state' };
+      d.state = 'sit';
+    } else if (skill === 'flutter') {
+      if (d.state !== 'walk' && d.state !== 'swim') return { ok: false, why: 'state' };
+      d.state = 'flutter'; d.uy = FL_UP;
+    } else if (skill === 'dive') {
+      if (d.state !== 'swim') return { ok: false, why: 'state' };
+      if (!this.water(Math.floor(d.x), d.swimRow - 1)) return { ok: false, why: 'shallow' };
+      d.state = 'dive'; d.diveRow = d.swimRow - 1; d.diveDist = 0; d.under = false;
+      this.emit('splash', d.x, d.swimRow + 0.85);
+    } else return { ok: false, why: 'state' };
+    this.skills[skill]--;
+    return { ok: true };
+  }
+
+  // Mama calls: every duckling on its feet (or paddling) turns toward her, and any fox runs for its den.
+  call() {
+    if (!(this.skills.call > 0)) return { ok: false, why: 'none' };
+    this.skills.call--;
+    for (const d of this.ducks) {
+      if (d.state === 'walk' || d.state === 'swim') {
+        if (this.mama.x > d.x + 0.2) d.dir = 1; else if (this.mama.x < d.x - 0.2) d.dir = -1;
+      }
+    }
+    for (const f of this.foxes) f.scared = FOX_SCARE;
+    this.emit('call', this.mama.x, this.mama.y);
+    return { ok: true };
+  }
+
+  // ---------- simulation ----------
+  tick(dt) {
+    this.t += dt;
+    const L = this.L;
+    if (L.chain) this.linkChain();
+    this.tickMama(dt);
+    if (this.spawned < L.total && this.t >= this.nextSpawn) {
+      this.ducks.push({
+        id: this.spawned, x: L.spawn.x, y: L.spawn.y, dir: 1, state: 'walk',
+        vy: 0, uy: 0, timer: 0, slabs: 0, swimRow: 0, digB: 0, homeX: 0, age: 0,
+        att: false, link: null, wait: false, diveRow: 0, diveDist: 0, under: false
+      });
+      this.spawned++; this.nextSpawn += L.spawnEvery;
+    }
+    for (const d of this.ducks) {
+      d.age += dt;
+      switch (d.state) {
+        case 'walk': this.walk(d, dt); break;
+        case 'fall': this.fall(d, dt); break;
+        case 'swim': this.swim(d, dt); break;
+        case 'dive': this.dive(d, dt); break;
+        case 'build': this.build(d, dt); break;
+        case 'dig': this.dig(d, dt); break;
+        case 'sit': if (!this.supported(d)) { d.state = 'fall'; d.vy = 0; } break;
+        case 'flutter': this.flutter(d, dt); break;
+        case 'home': this.home(d, dt); break;
+      }
+    }
+    if (L.roads.length) this.tickRoads();
+    if (this.foxes.length) this.tickFoxes(dt);
+    if (!this.over && this.spawned === L.total && this.ducks.every(d => !this.active(d))) {
+      this.over = true; this.won = this.saved >= L.need;
+    }
+  }
+
+  // Chain levels: a walking duckling is "in the row" if Mama, or a duckling that is already in the row, is close ahead.
+  linkChain() {
+    const m = this.mama, anchors = [];
+    if (m.mode !== 'fly') anchors.push(m);
+    const cand = [];
+    for (const d of this.ducks) { d.att = false; d.link = null; if (d.state === 'walk') cand.push(d); }
+    cand.sort((a, b) => Math.abs(a.x - m.x) - Math.abs(b.x - m.x));
+    for (const d of cand) {
+      let best = null, bd = 1e9;
+      for (const a of anchors) {
+        const dx = Math.abs(a.x - d.x);
+        if (dx <= LINK && Math.abs(a.y - d.y) <= 1.2 && dx < bd) { bd = dx; best = a; }
+      }
+      if (best) { d.att = true; d.link = best; anchors.push(d); }
+    }
+  }
+
+  walk(d, dt) {
+    if (!this.supported(d)) { d.state = 'fall'; d.vy = 0; return; }
+    const chain = this.L.chain;
+    d.wait = false;
+    if (chain && d.att) {
+      const dx = d.link.x - d.x;
+      if (Math.abs(dx) < GAP) { d.wait = true; return; }
+      d.dir = dx > 0 ? 1 : -1;
+    }
+    for (const s of this.ducks) {
+      if (s === d) continue;
+      const ahead = (s.x - d.x) * d.dir, dx = Math.abs(s.x - d.x);
+      if (s.state === 'sit' && Math.abs(s.y - d.y) < 1 && ahead > 0 && dx < 0.9) {
+        if (chain) d.wait = true; else d.dir = -d.dir;
+        return;
+      }
+      // in a chain level nobody pushes past a duckling that is busy building or digging
+      if (chain && (s.state === 'build' || s.state === 'dig') && Math.abs(s.y - d.y) <= 1.2 && ahead > 0 && dx < 1.3) { d.wait = true; return; }
+    }
+    const fy = Math.round(d.y);
+    const nx = d.x + d.dir * WALK * dt;
+    const f0 = Math.floor(d.x + d.dir * HW), f1 = Math.floor(nx + d.dir * HW);
+    if (f1 !== f0 && this.solid(f1, fy)) {
+      if (!this.solid(f1, fy + 1)) d.y = fy + 1;      // one cell up is fine
+      else { if (chain && d.att) d.wait = true; else d.dir = -d.dir; return; }   // too tall: turn around
+    }
+    d.x = nx;
+  }
+
+  enterWater(d, cc, k) {
+    let top = k; while (this.water(cc, top + 1)) top++;
+    d.state = 'swim'; d.swimRow = top; d.y = top + FLOAT; d.vy = 0; d.uy = 0;
+    this.emit('splash', d.x, top + 0.85);
+  }
+  lose(d, why) { d.state = 'lost'; this.lost++; this.emit(why || 'lost', d.x, d.y); }
+
+  fall(d, dt) {
+    d.vy = Math.min(d.vy + GRAV * dt, VTERM);
+    const ny = d.y - d.vy * dt;
+    const k = Math.floor(ny);
+    const l = Math.floor(d.x - HW), r = Math.floor(d.x + HW), cc = Math.floor(d.x);
+    if (this.solid(l, k) || this.solid(r, k)) { d.y = k + 1; d.vy = 0; d.state = 'walk'; return; }
+    if (this.water(cc, k)) { this.enterWater(d, cc, k); return; }
+    d.y = ny;
+    if (d.y < -3) this.lose(d);
+  }
+
+  swim(d, dt) {
+    const row = d.swimRow, cc = Math.floor(d.x);
+    if (!this.water(cc, row)) { d.state = 'fall'; d.vy = 0; return; }
+    const fl = this.flowAt(cc, row);
+    if (fl) d.dir = fl;                                  // a current carries the duckling along
+    const nx = d.x + d.dir * (SWIM + (fl ? CUR : 0)) * dt;
+    const f0 = Math.floor(d.x + d.dir * HW), f1 = Math.floor(nx + d.dir * HW);
+    if (f1 !== f0 && this.solid(f1, row)) {
+      if (!this.solid(cc, row + 1)) {
+        if (!this.solid(f1, row + 1)) { d.x = nx; d.y = row + 1; d.state = 'walk'; return; }
+        if (!this.solid(f1, row + 2) && !this.solid(cc, row + 2)) { d.x = nx; d.y = row + 2; d.state = 'walk'; return; }
+      }
+      if (!fl) d.dir = -d.dir;                           // in a current it stays pressed against the obstacle
+      return;
+    }
+    d.x = nx; d.y = row + FLOAT;
+    const L = this.L;
+    if (L.goal[row * this.W + Math.floor(d.x)] && d.x >= L.gx0 + 1.2 && d.x <= L.gx1 - 0.2) {
+      d.state = 'home';
+      const i = this.saved++;
+      const want = L.mamaX + (i % 2 ? 1 : -1) * (1.2 + 0.7 * Math.floor(i / 2));
+      d.homeX = Math.max(L.gx0 + 0.6, Math.min(L.gx1 + 0.4, want));
+      this.emit('home', d.x, d.y);
+    }
+  }
+
+  // Under water along the row below the surface, until there is open water above again.
+  dive(d, dt) {
+    const row = d.diveRow;
+    const nx = d.x + d.dir * DIVE_SPEED * dt;
+    if (!this.water(Math.floor(nx + d.dir * HW), row)) { d.dir = -d.dir; return; }
+    d.x = nx; d.y = row + 0.15; d.diveDist += DIVE_SPEED * dt;
+    const s = d.swimRow;
+    const open = this.water(Math.floor(d.x), s) && this.water(Math.floor(d.x - HW), s) && this.water(Math.floor(d.x + HW), s);
+    if (!open) d.under = true;
+    else if (d.diveDist > 1.2 && (d.under || d.diveDist >= DIVE_MAX)) {
+      d.state = 'swim'; d.y = s + FLOAT;
+      this.emit('splash', d.x, s + 0.85);
+    }
+  }
+
+  home(d, dt) {
+    const dx = d.homeX - d.x;
+    if (Math.abs(dx) > 0.05) { d.dir = dx > 0 ? 1 : -1; d.x += Math.sign(dx) * Math.min(Math.abs(dx), 1.2 * dt); }
+    else d.dir = this.mama.x >= d.x ? 1 : -1;
+    d.y = d.swimRow + FLOAT;
+  }
+
+  build(d, dt) {
+    if (!this.supported(d)) { d.state = 'fall'; d.vy = 0; return; }
+    d.timer -= dt;
+    if (d.timer > 0) return;
+    d.timer = T_BUILD;
+    const fy = Math.round(d.y), cx = Math.floor(d.x), dd = d.dir;
+    if (fy + 2 >= this.H || this.solid(cx + dd, fy) || this.solid(cx + dd, fy + 1) || this.solid(cx + 2 * dd, fy + 1) || this.solid(cx, fy + 1)) {
+      d.state = 'walk'; return;
+    }
+    const reachedGround = this.solid(cx + 2 * dd, fy);
+    this.put(cx + dd, fy, TWIG);
+    if (!reachedGround) this.put(cx + 2 * dd, fy, TWIG);
+    this.emit('slab', cx + dd + 0.5, fy + 0.8);
+    d.x = cx + 2 * dd + 0.5; d.y = fy + 1; d.slabs--;
+    if (reachedGround || d.slabs <= 0) d.state = 'walk';
+  }
+
+  dig(d, dt) {
+    d.timer -= dt;
+    if (d.timer > 0) return;
+    d.timer = T_DIG;
+    const fy = Math.round(d.y), b = d.digB, r = fy - 1;
+    const sl = this.solid(b - 1, r), sr = this.solid(b, r);
+    if (r < 0 || (!sl && !sr)) { d.state = 'fall'; d.vy = 0; return; }
+    if ((sl && !this.diggable(b - 1, r)) || (sr && !this.diggable(b, r))) { d.state = 'walk'; return; }
+    if (sl) this.put(b - 1, r, AIR);
+    if (sr) this.put(b, r, AIR);
+    this.emit('dig', b, r + 0.5);
+    d.y = fy - 1;
+  }
+
+  flutter(d, dt) {
+    d.uy -= FL_G * dt;
+    let ny = d.y + d.uy * dt;
+    const l = Math.floor(d.x - HW), r = Math.floor(d.x + HW);
+    if (d.uy > 0) {
+      const hr = Math.floor(ny + 0.9);
+      if (this.solid(l, hr) || this.solid(r, hr)) { d.uy = 0; ny = d.y; }
+    }
+    const nx = d.x + d.dir * FL_VX * dt;
+    const f1 = Math.floor(nx + d.dir * HW);
+    if (!this.solid(f1, Math.floor(ny + 0.05)) && !this.solid(f1, Math.floor(ny + 0.8))) d.x = nx;
+    if (d.uy <= 0) {
+      const k = Math.floor(ny);
+      const l2 = Math.floor(d.x - HW), r2 = Math.floor(d.x + HW), cc = Math.floor(d.x);
+      if (this.solid(l2, k) || this.solid(r2, k)) { d.y = k + 1; d.uy = 0; d.vy = 0; d.state = 'walk'; return; }
+      if (this.water(cc, k)) { this.enterWater(d, cc, k); return; }
+    }
+    d.y = ny;
+    if (d.y < -3) this.lose(d);
+  }
+
+  // ---------- cars ----------
+  // z position of the car on this road right now (it drives from the back of the scene to the front), or null.
+  carZ(r) {
+    const c = (this.t + r.offset) % CAR_PERIOD, z = CAR_Z0 + c * CAR_SPEED;
+    return z < 6 ? z : null;
+  }
+  tickRoads() {
+    for (const r of this.L.roads) {
+      const z = this.carZ(r);
+      if (z === null || Math.abs(z) > CAR_HALF) continue;
+      // a bridge that hangs lower than a car is knocked down
+      for (let c = Math.ceil(r.cx - r.half - 0.5); c + 0.5 <= r.cx + r.half; c++)
+        for (let y = r.y; y <= r.y + 1; y++) if (this.type(c, y) === TWIG) { this.put(c, y, AIR); this.emit('crash', c + 0.5, y + 0.5); }
+      for (const d of this.ducks) {
+        if (!this.active(d)) continue;
+        if (Math.abs(d.x - r.cx) < r.half + 0.3 && d.y >= r.y - 0.2 && d.y < r.y + 1.3) this.lose(d, 'hit');
+      }
+    }
+  }
+
+  // ---------- foxes ----------
+  tickFoxes(dt) {
+    const m = this.mama, chain = this.L.chain;
+    const prey = d => (d.state === 'walk' || d.state === 'sit' || d.state === 'build' || d.state === 'dig') && !(chain && d.att);
+    for (const f of this.foxes) {
+      if (Math.abs(m.x - f.x) < 3.5 && Math.abs(m.y - f.y) < 2.2) f.scared = Math.max(f.scared, 1.2);   // no fox comes near Mama
+      if (f.scared > 0 || f.rest > 0) {
+        f.scared -= dt; f.rest -= dt; f.chase = false;
+        const dx = f.den - f.x;
+        if (Math.abs(dx) > 0.1) { f.dir = dx > 0 ? 1 : -1; f.x += f.dir * Math.min(Math.abs(dx), FOX_SPEED * 2.4 * dt); f.hidden = false; }
+        else f.hidden = true;
+        continue;
+      }
+      f.hidden = false;
+      let target = null, bd = 1e9;
+      for (const d of this.ducks) {
+        if (!prey(d) || d.x < f.x0 - 0.2 || d.x > f.x1 + 1.2 || Math.abs(d.y - f.y) >= 1) continue;
+        const dx = Math.abs(d.x - f.x); if (dx < bd) { bd = dx; target = d; }
+      }
+      f.chase = !!target;
+      if (target) { if (bd > 0.05) f.dir = target.x > f.x ? 1 : -1; f.x += f.dir * Math.min(bd, FOX_CHASE * dt); }
+      else f.x += f.dir * FOX_SPEED * dt;
+      if (f.x < f.x0 + 0.5) { f.x = f.x0 + 0.5; f.dir = 1; }
+      if (f.x > f.x1 + 0.5) { f.x = f.x1 + 0.5; f.dir = -1; }
+      for (const d of this.ducks) {
+        if (prey(d) && Math.abs(d.x - f.x) < FOX_REACH && Math.abs(d.y - f.y) < 1) { this.lose(d, 'caught'); f.rest = 3; break; }
+      }
+    }
+  }
+
+  // Height a duck would stand (or float) at in this column, seen from above. -1 if the column is empty.
+  surf(cx) {
+    if (cx < 0 || cx >= this.W) return -1;
+    for (let y = this.H - 1; y >= 0; y--) {
+      const t = this.g[y * this.W + cx];
+      if (t !== AIR) return t === WATER ? y + FLOAT : y + 1;
+    }
+    return -1;
+  }
+
+  // Mama is not steered by the player. She walks the top of the level and flaps over whatever is in her way.
+  // In a chain level she walks slower and waits whenever nobody is following her any more.
+  tickMama(dt) {
+    const m = this.mama, L = this.L;
+    if (this.t < L.mamaStart) return;
+    let go = m.x < L.mamaX;
+    m.waiting = false;
+    if (go && L.chain && m.mode !== 'fly') {
+      let following = false, behind = this.spawned < L.total;
+      for (const d of this.ducks) { if (!this.active(d)) continue; if (d.att) following = true; if (d.x < m.x - 0.3) behind = true; }
+      if (!following && behind) { go = false; m.waiting = true; }
+    }
+    m.moving = go;
+    if (go) m.x = Math.min(L.mamaX, m.x + (L.chain ? MAMA_CHAIN_SPEED : MAMA_SPEED) * dt);
+    let target = -1;
+    const x0 = Math.floor(m.x - 0.9), x1 = Math.floor(m.x + (go ? 8 : 0.9));
+    for (let cx = x0; cx <= x1; cx++) {
+      const s = this.surf(cx);
+      if (s < 0) continue;
+      const ahead = Math.max(0, cx - (m.x + 1.2));
+      target = Math.max(target, s - ahead * 3);
+    }
+    if (target >= 0) {
+      if (target > m.y) m.y = Math.min(target, m.y + MAMA_ASC * dt);
+      else m.y = Math.max(target, m.y - MAMA_DESC * dt);
+    }
+    const here = this.surf(Math.floor(m.x));
+    if (here < 0 || m.y > here + 0.25) m.mode = 'fly';
+    else m.mode = (here % 1 !== 0) ? 'swim' : 'walk';
+  }
+}
+
+
+// ===== Pond Bound: levels =====
+// Each map is drawn as text, top row first. Every row of one map must have the same length.
+//   .  air      #  earth      :  sand (ducklings can dig it)      R  rock        _  road (cars cross it)
+//   ~  water    >  <  water with a current to the right or left   %  water of the home pond, the goal
+//   =  twig step                N  the nest: ducklings hatch here and walk to the right       F  a fox den
+// A column with nothing in it at all is a storm drain. Whatever falls in is gone.
+// total = ducklings, need = how many must get home, every = seconds between ducklings,
+// chain = the ducklings follow Mama in a row and she waits for them.
+const LEVELS = [
+  {
+    name: { en: "First Steps", de: "Erste Schritte" },
+    total: 6, need: 5, every: 1.3,
+    skills: { build: 2 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "Ducklings walk straight ahead and turn around at anything taller than one block.", de: "Küken laufen geradeaus und kehren an allem um, was höher als ein Block ist." },
+      { when: g => g.ducks.some(d => d.x > 9 && d.y === 6), en: "That step is too tall. Pick Build, then tap a duckling a few paces before the step.", de: "Die Stufe ist zu hoch. Wähle Bauen und tippe ein Küken ein paar Schritte vor der Stufe an." },
+      { when: g => g.saved > 0, en: "Home is the pond. Everyone who lands in it is safe.", de: "Der Teich ist das Ziel. Wer darin landet, ist in Sicherheit." }
+    ],
+    map: [
+      '..............................................',
+      '..............................................',
+      '..............................................',
+      '..............................................',
+      '##............................................',
+      '##............................................',
+      '##............................................',
+      '##....................##########............##',
+      '##....................##########............##',
+      '##..N.................##########............##',
+      '################################............##',
+      '################################%%%%%%%%%%%%##',
+      '################################%%%%%%%%%%%%##',
+      '##############################################',
+      '##############################################',
+      '##############################################'
+    ]
+  },
+  {
+    name: { en: "Mind the Gap", de: "Achtung, Lücke" },
+    total: 8, need: 7, every: 0.9,
+    skills: { build: 2, sit: 2 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "A storm drain ahead. Whoever falls in is gone.", de: "Vorne ist ein Gully. Wer hineinfällt, ist weg." },
+      { when: g => g.ducks.some(d => d.x > 9), en: "Sit one duckling down so the others wait. Then let the leader Build across from the edge.", de: "Setz ein Küken hin, damit die anderen warten. Dann lass das vorderste an der Kante bauen." },
+      { when: g => g.twigCount >= 10, en: "The bridge is ready. Tap the sitting duckling to let everyone go.", de: "Die Brücke steht. Tippe das sitzende Küken an, dann laufen alle weiter." }
+    ],
+    map: [
+      '..................................................',
+      '..................................................',
+      '##................................................',
+      '##................................................',
+      '##................................................',
+      '##................................................',
+      '##................................................',
+      '##..N.............................................',
+      '####################......##########............##',
+      '####################......##########............##',
+      '####################......##########............##',
+      '####################......##########%%%%%%%%%%%%##',
+      '####################......##########%%%%%%%%%%%%##',
+      '####################......########################',
+      '####################......########################',
+      '####################......########################'
+    ]
+  },
+  {
+    name: { en: "Under the Rock", de: "Unter dem Fels" },
+    total: 8, need: 7, every: 1.3,
+    skills: { dig: 2 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "Mama flies over the boulder. Ducklings cannot.", de: "Mama fliegt über den Felsen. Küken können das nicht." },
+      { when: g => g.ducks.some(d => d.x > 13), en: "There is water under the sand. Pick Dig, then tap a duckling that stands on sand.", de: "Unter dem Sand ist Wasser. Wähle Graben und tippe ein Küken an, das auf Sand steht." },
+      { when: g => g.ducks.some(d => d.state === 'swim'), en: "Ducks swim. Water is a path, not a danger.", de: "Enten schwimmen. Wasser ist ein Weg, keine Gefahr." }
+    ],
+    map: [
+      '................................................',
+      '................................................',
+      '..........................RRRRRR................',
+      '..........................RRRRRR................',
+      '..........................RRRRRR................',
+      '##........................RRRRRR................',
+      '##........................RRRRRR................',
+      '##........................RRRRRR................',
+      '##........................RRRRRR................',
+      '##........................RRRRRR................',
+      '##..N.....................RRRRRR................',
+      '##############::::::::::::RRRRRR............####',
+      '##############::::::::::::RRRRRR............####',
+      '##############..............................####',
+      '##############..............................####',
+      '##############~~~~~~~~~~~~~~~~~~%%%%%%%%%%%%####',
+      '##############~~~~~~~~~~~~~~~~~~%%%%%%%%%%%%####',
+      '################################################',
+      '################################################',
+      '################################################'
+    ]
+  },
+  {
+    name: { en: "Hop and Holler", de: "Hüpfen und Rufen" },
+    total: 4, need: 3, every: 1.8,
+    skills: { flutter: 5, call: 2 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "No twigs this time. Flutter lifts one duckling over a step.", de: "Diesmal gibt es keine Zweige. Flattern hebt ein Küken über eine Stufe." },
+      { when: g => g.ducks.some(d => d.x > 17), en: "Pick Flutter, then tap each duckling just before the step.", de: "Wähle Flattern und tippe jedes Küken kurz vor der Stufe an." },
+      { when: g => g.ducks.some(d => d.dir < 0 && d.state === 'walk' && d.x < 22), en: "One is heading back toward the drain. Call makes everyone face Mama.", de: "Eines läuft zurück zum Gully. Rufen dreht alle zu Mama." }
+    ],
+    map: [
+      '................................................',
+      '................................................',
+      '................................................',
+      '................................................',
+      '##..............................................',
+      '##..............................................',
+      '##..............................................',
+      '##..............................................',
+      '##........................##########..........##',
+      '##........N...............##########..........##',
+      '##....##############################..........##',
+      '##....##############################%%%%%%%%%%##',
+      '##....##############################%%%%%%%%%%##',
+      '##....##########################################',
+      '##....##########################################',
+      '##....##########################################'
+    ]
+  },
+  {
+    name: { en: "The Long Way Home", de: "Der lange Heimweg" },
+    total: 10, need: 8, every: 1.3,
+    skills: { build: 3, dig: 2, sit: 3, flutter: 2, call: 3 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "Everything you have learned so far, in one walk.", de: "Alles, was du bisher gelernt hast, auf einem Weg." },
+      { when: g => g.ducks.some(d => d.y === 8 && d.x > 13), en: "The step ahead is too tall. Give one duckling Build a few paces before it.", de: "Die Stufe vorne ist zu hoch. Lass ein Küken ein paar Schritte davor bauen." },
+      { when: g => g.ducks.some(d => d.y >= 11 && d.x > 31 && d.x < 36), en: "A storm drain. Sit one duckling down so the rest wait while another builds across.", de: "Ein Gully. Setz ein Küken hin, damit die anderen warten, während eines die Brücke baut." },
+      { when: g => g.ducks.some(d => d.y === 11 && d.x > 44 && d.x < 58), en: "The boulder is too high, but there is water under the sand. Dig.", de: "Der Felsen ist zu hoch, aber unter dem Sand ist Wasser. Graben." }
+    ],
+    map: [
+      '................................................................................',
+      '................................................................................',
+      '................................................................................',
+      '................................................................................',
+      '..........................................................RRRRRRRR..............',
+      '..........................................................RRRRRRRR..............',
+      '..........................................................RRRRRRRR..............',
+      '..........................................................RRRRRRRR..............',
+      '##........................................................RRRRRRRR..............',
+      '##........................................................RRRRRRRR..............',
+      '##........................................................RRRRRRRR..............',
+      '##........................................................RRRRRRRR..............',
+      '##........................................................RRRRRRRR..............',
+      '##...N....................................................RRRRRRRR..............',
+      '############..............................................RRRRRRRR..............',
+      '############................########......##::::::::::::::RRRRRRRR..............',
+      '############................########......##::::::::::::::RRRRRRRR..........####',
+      '############................########......##::::::::::::::RRRRRRRR..........####',
+      '####################################......##................................####',
+      '####################################......##................................####',
+      '####################################......##~~~~~~~~~~~~~~~~~~~~~~%%%%%%%%%%####',
+      '####################################......##~~~~~~~~~~~~~~~~~~~~~~%%%%%%%%%%####',
+      '####################################......######################################',
+      '####################################......######################################',
+      '####################################......######################################',
+      '####################################......######################################'
+    ]
+  },
+  {
+    name: { en: "Downstream", de: "Flussabwärts" },
+    total: 8, need: 7, every: 1.3,
+    skills: { build: 2 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "First the step. You know what to do.", de: "Zuerst die Stufe. Du weisst, was zu tun ist." },
+      { when: g => g.ducks.some(d => d.state === 'swim'), en: "The river has a current. It carries ducklings along, and they cannot swim against it.", de: "Der Fluss hat eine Strömung. Sie trägt die Küken mit, dagegen anschwimmen können sie nicht." }
+    ],
+    map: [
+      '..........................................................',
+      '..........................................................',
+      '..........................................................',
+      '##..............................RRRRRR....................',
+      '##..............................RRRRRR....................',
+      '##..............................RRRRRR....................',
+      '##..............########........RRRRRR....................',
+      '##..............########........RRRRRR....................',
+      '##..N...........########........RRRRRR....................',
+      '########################........RRRRRR................####',
+      '########################........RRRRRR................####',
+      '########################........RRRRRR................####',
+      '########################..............................####',
+      '########################>>>>>>>>>>>>>>>>>>>>%%%%%%%%%%####',
+      '########################>>>>>>>>>>>>>>>>>>>>%%%%%%%%%%####',
+      '##########################################################',
+      '##########################################################',
+      '##########################################################'
+    ]
+  },
+  {
+    name: { en: "Look Both Ways", de: "Links, rechts, links" },
+    total: 8, need: 6, every: 1.3,
+    skills: { build: 2, sit: 2 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "A road. Cars do not stop for ducklings. The light shows when one is coming.", de: "Eine Strasse. Autos halten nicht für Küken. Die Ampel zeigt, wann eines kommt." },
+      { when: g => g.ducks.some(d => d.x > 9), en: "Build a bridge that starts about five steps before the road. Too low, and a car knocks it down.", de: "Bau eine Brücke, die etwa fünf Schritte vor der Strasse beginnt. Ist sie zu tief, reisst ein Auto sie ein." }
+    ],
+    map: [
+      '....................................................',
+      '....................................................',
+      '##..................................................',
+      '##..................................................',
+      '##..................................................',
+      '##..................................................',
+      '##..................................................',
+      '##..N...............................................',
+      '######################____##########............####',
+      '####################################............####',
+      '####################################............####',
+      '####################################%%%%%%%%%%%%####',
+      '####################################%%%%%%%%%%%%####',
+      '####################################################',
+      '####################################################',
+      '####################################################'
+    ]
+  },
+  {
+    name: { en: "The Fox", de: "Der Fuchs" },
+    total: 6, need: 5, every: 1.3,
+    skills: { call: 3 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "A fox lives ahead. It keeps away from Mama, but not from ducklings on their own.", de: "Vorne wohnt ein Fuchs. Von Mama hält er Abstand, von einzelnen Küken nicht." },
+      { when: g => g.ducks.some(d => d.x > 11), en: "Call scares the fox into its den for a few seconds. One call will not be enough.", de: "Rufen jagt den Fuchs für ein paar Sekunden in seinen Bau. Ein Ruf reicht nicht." }
+    ],
+    map: [
+      '....................................................',
+      '....................................................',
+      '##..................................................',
+      '##..................................................',
+      '##..................................................',
+      '##..................................................',
+      '##..................................................',
+      '##..N...................F...........................',
+      '####################################............####',
+      '####################################............####',
+      '####################################............####',
+      '####################################%%%%%%%%%%%%####',
+      '####################################%%%%%%%%%%%%####',
+      '####################################################',
+      '####################################################',
+      '####################################################'
+    ]
+  },
+  {
+    name: { en: "Duck Dive", de: "Abtauchen" },
+    total: 5, need: 4, every: 1.6,
+    skills: { dive: 6 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "The rock reaches into the water. Nobody swims past it on the surface.", de: "Der Fels reicht bis ins Wasser. An der Oberfläche kommt niemand vorbei." },
+      { when: g => g.ducks.some(d => d.state === 'swim'), en: "Pick Dive, then tap a swimming duckling that is heading for the rock.", de: "Wähle Tauchen und tippe ein schwimmendes Küken an, das auf den Fels zuschwimmt." }
+    ],
+    map: [
+      '..................................................',
+      '..................................................',
+      '..................................................',
+      '##................................................',
+      '##................................................',
+      '##................................................',
+      '##................................................',
+      '##................................................',
+      '##..N.....................RRR.....................',
+      '##############............RRR.................####',
+      '##############............RRR.................####',
+      '##############............RRR.................####',
+      '##############~~~~~~~~~~~~RRR~%%%%%%%%%%%%%%%%####',
+      '##############~~~~~~~~~~~~~~~~%%%%%%%%%%%%%%%%####',
+      '##############~~~~~~~~~~~~~~~~%%%%%%%%%%%%%%%%####',
+      '##################################################',
+      '##################################################',
+      '##################################################'
+    ]
+  },
+  {
+    name: { en: "In a Row", de: "Im Gänsemarsch" },
+    total: 8, need: 7, every: 1.3, chain: true,
+    skills: { build: 2 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "Here the ducklings follow Mama in a row. She walks with them and waits when the row breaks.", de: "Hier folgen die Küken Mama in einer Reihe. Sie geht mit und wartet, wenn die Reihe reisst." },
+      { when: g => g.mama.waiting && g.ducks.length > 2, en: "Mama hopped up and waits. In a row nobody pushes past a builder, so no Sit is needed.", de: "Mama ist hochgehüpft und wartet. In der Reihe drängelt niemand am Bauenden vorbei, Sitz braucht es nicht." }
+    ],
+    map: [
+      '......................................................',
+      '......................................................',
+      '......................................................',
+      '##....................................................',
+      '##....................................................',
+      '##....................................................',
+      '##........................############............####',
+      '##........................############............####',
+      '##..N.............####################............####',
+      '######################################............####',
+      '######################################............####',
+      '######################################%%%%%%%%%%%%####',
+      '######################################%%%%%%%%%%%%####',
+      '######################################################',
+      '######################################################',
+      '######################################################'
+    ]
+  },
+  {
+    name: { en: "Wrong Way River", de: "Falsche Richtung" },
+    total: 8, need: 7, every: 0.9,
+    skills: { build: 2, sit: 2 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "The river under the hole runs past the pond and over the edge. Nobody should fall in.", de: "Der Fluss unter dem Loch fliesst am Teich vorbei und über die Kante. Niemand sollte hineinfallen." }
+    ],
+    map: [
+      '##........................................................',
+      '##........................................................',
+      '##........................................................',
+      '##........................................................',
+      '##........................................................',
+      '##..N.................................................##..',
+      '####################......################............##..',
+      '####################......################%%%%%%%%%%%%##..',
+      '####################......################%%%%%%%%%%%%##..',
+      '####################......##############################..',
+      '####################......##############################..',
+      '####################......................................',
+      '####################......................................',
+      '####################>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>..',
+      '####################>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>..',
+      '########################################################..',
+      '########################################################..',
+      '########################################################..'
+    ]
+  },
+  {
+    name: { en: "Mama Waits", de: "Mama wartet" },
+    total: 8, need: 6, every: 1.3, chain: true,
+    skills: { build: 2, sit: 1 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "Mama flies over the drain. The first duckling in the row would walk straight in after her.", de: "Mama fliegt über den Gully. Das vorderste Küken würde ihr einfach hinterherlaufen." },
+      { when: g => g.ducks.some(d => d.x > 10), en: "Give the first duckling Build right at the edge. Pausing helps you aim.", de: "Lass das vorderste Küken direkt an der Kante bauen. Mit Pause zielt es sich leichter." }
+    ],
+    map: [
+      '....................................................',
+      '....................................................',
+      '##..................................................',
+      '##..................................................',
+      '##..................................................',
+      '##..................................................',
+      '##..................................................',
+      '##..N...............................................',
+      '####################......##########............####',
+      '####################......##########............####',
+      '####################......##########............####',
+      '####################......##########%%%%%%%%%%%%####',
+      '####################......##########%%%%%%%%%%%%####',
+      '####################......##########################',
+      '####################......##########################',
+      '####################......##########################'
+    ]
+  },
+  {
+    name: { en: "Under the Street", de: "Unter der Strasse" },
+    total: 8, need: 7, every: 1.3,
+    skills: { dig: 2, sit: 1 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "A road again, and no twigs. Look what runs underneath it.", de: "Wieder eine Strasse, und keine Zweige. Schau, was darunter fliesst." }
+    ],
+    map: [
+      '............................................................',
+      '............................................................',
+      '............................................................',
+      '##..........................................................',
+      '##..........................................................',
+      '##..........................................................',
+      '##..........................................................',
+      '##..........................................................',
+      '##..N.......................................................',
+      '##################::::::::####____##############..........##',
+      '##################::::::::######################..........##',
+      '##################........................................##',
+      '##################........................................##',
+      '##################........................................##',
+      '##################>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>%%%%%%%%%%##',
+      '##################>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>%%%%%%%%%%##',
+      '############################################################',
+      '############################################################',
+      '############################################################',
+      '############################################################'
+    ]
+  },
+  {
+    name: { en: "Rock Gate", de: "Felsentor" },
+    total: 6, need: 5, every: 1.5,
+    skills: { dive: 7 },
+    hints: [
+      { when: g => g.ducks.some(d => d.state === 'swim'), en: "The current presses the ducklings against the rock. Dive takes them under it.", de: "Die Strömung drückt die Küken an den Fels. Tauchen bringt sie darunter durch." }
+    ],
+    map: [
+      '........................................................',
+      '........................................................',
+      '........................................................',
+      '##......................................................',
+      '##......................................................',
+      '##......................................................',
+      '##......................................................',
+      '##......................................................',
+      '##..N.........................RRR.......................',
+      '##############................RRR...................####',
+      '##############................RRR...................####',
+      '##############................RRR...................####',
+      '##############................RRR...................####',
+      '##############>>>>>>>>>>>>>>>>RRR>>>>>%%%%%%%%%%%%%%####',
+      '##############>>>>>>>>>>>>>>>>>>>>>>>>%%%%%%%%%%%%%%####',
+      '##############>>>>>>>>>>>>>>>>>>>>>>>>%%%%%%%%%%%%%%####',
+      '########################################################',
+      '########################################################'
+    ]
+  },
+  {
+    name: { en: "The Dip", de: "Die Senke" },
+    total: 8, need: 6, every: 1.3,
+    skills: { build: 2, sit: 2 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "The fox lives in the dip, and Mama cannot call this time. Go over its head.", de: "Der Fuchs wohnt in der Senke, und Mama kann diesmal nicht rufen. Geh über seinen Kopf hinweg." }
+    ],
+    map: [
+      '......................................................',
+      '......................................................',
+      '##....................................................',
+      '##....................................................',
+      '##....................................................',
+      '##....................................................',
+      '##....................................................',
+      '##..N.................................................',
+      '####################...F...###########............####',
+      '######################################............####',
+      '######################################............####',
+      '######################################%%%%%%%%%%%%####',
+      '######################################%%%%%%%%%%%%####',
+      '######################################################',
+      '######################################################',
+      '######################################################'
+    ]
+  },
+  {
+    name: { en: "Twin Drains", de: "Zwei Gullys" },
+    total: 10, need: 8, every: 1.3,
+    skills: { build: 3, sit: 2 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "Two drains. The duckling that built the first bridge is first at the second one.", de: "Zwei Gullys. Das Küken, das die erste Brücke gebaut hat, ist auch am zweiten zuerst." }
+    ],
+    map: [
+      '................................................................',
+      '................................................................',
+      '##..............................................................',
+      '##..............................................................',
+      '##..............................................................',
+      '##..............................................................',
+      '##..............................................................',
+      '##..N...........................................................',
+      '##################......##############......######............##',
+      '##################......##############......######............##',
+      '##################......##############......######............##',
+      '##################......##############......######%%%%%%%%%%%%##',
+      '##################......##############......######%%%%%%%%%%%%##',
+      '##################......##############......####################',
+      '##################......##############......####################',
+      '##################......##############......####################'
+    ]
+  },
+  {
+    name: { en: "Row Across the Road", de: "In Reihe über die Strasse" },
+    total: 8, need: 6, every: 1.3, chain: true,
+    skills: { build: 2, sit: 1 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "Mama crosses the road without looking. The row would follow her under the wheels.", de: "Mama überquert die Strasse, ohne zu schauen. Die Reihe würde ihr unter die Räder folgen." }
+    ],
+    map: [
+      '........................................................',
+      '........................................................',
+      '##......................................................',
+      '##......................................................',
+      '##......................................................',
+      '##......................................................',
+      '##......................................................',
+      '##..N...................................................',
+      '########################____############............####',
+      '########################################............####',
+      '########################################............####',
+      '########################################%%%%%%%%%%%%####',
+      '########################################%%%%%%%%%%%%####',
+      '########################################################',
+      '########################################################',
+      '########################################################'
+    ]
+  },
+  {
+    name: { en: "Stay Close", de: "Dicht bei Mama" },
+    total: 8, need: 6, every: 1.3, chain: true,
+    skills: { build: 2, call: 3 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "Ducklings in Mama's row are safe from the fox. The row breaks at the step.", de: "Küken in Mamas Reihe sind vor dem Fuchs sicher. An der Stufe reisst die Reihe." },
+      { when: g => g.mama.waiting && g.ducks.length > 2, en: "Build quickly, and let Mama Call to keep the fox in its den meanwhile.", de: "Bau schnell, und lass Mama rufen, damit der Fuchs so lange im Bau bleibt." }
+    ],
+    map: [
+      '............................................................',
+      '............................................................',
+      '............................................................',
+      '##..........................................................',
+      '##..........................................................',
+      '##..........................................................',
+      '##..........................................................',
+      '##..........................################............####',
+      '##..N.................F.....################............####',
+      '############################################............####',
+      '############################################............####',
+      '############################################%%%%%%%%%%%%####',
+      '############################################%%%%%%%%%%%%####',
+      '############################################################',
+      '############################################################',
+      '############################################################'
+    ]
+  },
+  {
+    name: { en: "Up and Under", de: "Rauf und drunter" },
+    total: 6, need: 5, every: 1.4,
+    skills: { build: 2, dig: 2, dive: 7 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "Up the step, down through the sand, under the rock.", de: "Die Stufe hinauf, durch den Sand hinunter, unter dem Fels durch." }
+    ],
+    map: [
+      '................................................................',
+      '................................................................',
+      '................................................................',
+      '................................RRRRRR..........................',
+      '................................RRRRRR..........................',
+      '................................RRRRRR..........................',
+      '................................RRRRRR..........................',
+      '##..............................RRRRRR..........................',
+      '##..............................RRRRRR..........................',
+      '##..............................RRRRRR....RRR...................',
+      '##............##########::::::::######....RRR...............####',
+      '##............##########::::::::######....RRR...............####',
+      '##..N.........########....................RRR...............####',
+      '######################....................RRR...............####',
+      '######################....................RRR...............####',
+      '######################>>>>>>>>>>>>>>>>>>>>RRR>%%%%%%%%%%%%%%####',
+      '######################>>>>>>>>>>>>>>>>>>>>>>>>%%%%%%%%%%%%%%####',
+      '######################>>>>>>>>>>>>>>>>>>>>>>>>%%%%%%%%%%%%%%####',
+      '################################################################',
+      '################################################################'
+    ]
+  },
+  {
+    name: { en: "The Great Waddle", de: "Die grosse Watschelei" },
+    total: 10, need: 7, every: 1.3,
+    skills: { build: 3, dig: 2, sit: 2, flutter: 2, call: 3 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "A step, a road, a fox, a boulder and a river. Take them one at a time.", de: "Eine Stufe, eine Strasse, ein Fuchs, ein Felsen und ein Fluss. Eins nach dem anderen." }
+    ],
+    map: [
+      '....................................................................................................',
+      '....................................................................................................',
+      '............................................................RRRRRRRR................................',
+      '............................................................RRRRRRRR................................',
+      '............................................................RRRRRRRR................................',
+      '............................................................RRRRRRRR................................',
+      '............................................................RRRRRRRR................................',
+      '............................................................RRRRRRRR................................',
+      '##..........................................................RRRRRRRR................................',
+      '##..........................................................RRRRRRRR................................',
+      '##..........................................................RRRRRRRR................................',
+      '##................############____##########...F...#::::::::########............................####',
+      '##................##################################::::::::########............................####',
+      '##..N.............##################################............................................####',
+      '####################################################............................................####',
+      '####################################################............................................####',
+      '####################################################............................................####',
+      '####################################################>>>>>>>>>>>>>>>>>>>>>>>>>>>>%%%%%%%%%%%%%%%%####',
+      '####################################################>>>>>>>>>>>>>>>>>>>>>>>>>>>>%%%%%%%%%%%%%%%%####',
+      '####################################################################################################',
+      '####################################################################################################',
+      '####################################################################################################',
+      '####################################################################################################',
+      '####################################################################################################'
+    ]
+  }
+];
+
+
+
+// ===================== saved progress and sound =====================
+const $ = id => document.getElementById(id);
+const store = { best: [], sound: 2, lang: null };   // sound: 2 = effects and music, 1 = effects only, 0 = off; lang: null = follow the system
+try {
+  const s = JSON.parse(localStorage.getItem('pondbound.v1') || 'null');
+  if (s && Array.isArray(s.best)) store.best = s.best.map(n => +n || 0);
+  if (s && (s.sound === 0 || s.sound === 1 || s.sound === 2)) store.sound = s.sound;
+  if (s && (s.lang === 'de' || s.lang === 'en')) store.lang = s.lang;
+} catch (e) { /* storage may be unavailable; the game works without it */ }
+function saveStore() { try { localStorage.setItem('pondbound.v1', JSON.stringify(store)); } catch (e) {} }
+
+// ---------- language: German or English, the system decides until the player picks one ----------
+const sysLang = /^de/i.test((navigator.languages && navigator.languages[0]) || navigator.language || 'en') ? 'de' : 'en';
+let lang = store.lang || sysLang;
+const T = {
+  en: {
+    lede: 'Mama knows the way to the pond. Her ducklings just waddle straight ahead.',
+    menuNote: 'Pick a skill, then tap a duckling. Drag to look around, pinch or scroll to zoom.',
+    rotate: 'Tip: hold your phone sideways. You see more of the path.',
+    starSum: '{n} of {m} stars', of: 'of', homeWord: 'home', need: 'need', lost: 'lost', level: 'Level',
+    build: 'Build', dig: 'Dig', sit: 'Sit', flutter: 'Flutter', dive: 'Dive', call: 'Call',
+    tipNone: 'Pick a skill, then tap a duckling.',
+    tipBuild: 'Build: tap a duckling. It lays five twig steps, up and forward.',
+    tipDig: 'Dig: tap a duckling standing on sand. It scratches straight down.',
+    tipSit: 'Sit: tap a duckling. The others stop at it. Tap it again to release.',
+    tipFlutter: 'Flutter: tap a duckling. One hop, about three blocks high.',
+    tipDive: 'Dive: tap a swimming duckling. It goes under and comes up behind the obstacle.',
+    whyState: 'That duckling is busy. Wait until it is walking.', whyHard: 'Ducklings can only dig through sand.',
+    whyBlocked: 'There is no room to build here.', whyShallow: 'The water is too shallow to dive here.', whySwim: 'Only a swimming duckling can dive.',
+    pickFirst: 'Pick a skill first.', noneLeft: 'No {s} left.', noCalls: 'Mama has no calls left.',
+    howTitle: 'How to play', how1: '<b>Pick a skill</b> at the bottom, then <b>tap a duckling</b>.', how2: 'Get enough ducklings into the home pond.',
+    how3: 'Drag to look around. Pinch or scroll to zoom. The crosshair button makes the camera follow the group.', how4: 'Pausing does not lock the skills. Take your time to aim.',
+    lgBuild: 'Lays five twig steps, up and forward.', lgDig: 'Scratches straight down. Works in sand only.', lgSit: 'Stays put and stops the others. Tap it again to release.',
+    lgFlutter: 'One hop over a step or a small gap.', lgDive: 'A swimming duckling goes under an obstacle.', lgCall: 'Mama quacks. Every duckling turns toward her, and the fox runs for its den.',
+    gotIt: 'Got it', next: 'Next level', again: 'Play again', retry: 'Try again', levels: 'Levels',
+    homeTitle: 'Home!', failTitle: 'So close', wonText: '{s} of {t} ducklings are paddling around Mama.', allHome: ' Nobody left behind.', lastLevel: ' That was the last level for now.',
+    failText: 'Only {s} of {t} made it to the pond. Mama needs at least {n}.',
+    quack: 'Quack!', sign: 'HOME', nogl: 'The 3D view could not start. This game needs WebGL and the Three.js library, and one of them did not load in this browser.',
+    aPause: 'Pause (Space)', aResume: 'Resume (Space)', aSpeed: 'Game speed (F)', aRestart: 'Restart level (R)', aFollow: 'Camera follows the group (C)', aLevels: 'All levels', aHelp: 'How to play',
+    aLang: 'Language: English. Tap for German', aSit: 'Show the sitting duckling', snd2: 'Sound: effects and music', snd1: 'Sound: effects only', snd0: 'Sound: off'
+  },
+  de: {
+    lede: 'Mama kennt den Weg zum Teich. Ihre Küken watscheln einfach geradeaus.',
+    menuNote: 'Wähle eine Fähigkeit, dann tippe ein Küken an. Ziehen verschiebt die Ansicht, zwei Finger oder das Mausrad zoomen.',
+    rotate: 'Tipp: Halte das Handy quer. So siehst du mehr vom Weg.',
+    starSum: '{n} von {m} Sternen', of: 'von', homeWord: 'daheim', need: 'Ziel', lost: 'verloren', level: 'Level',
+    build: 'Bauen', dig: 'Graben', sit: 'Sitz', flutter: 'Flattern', dive: 'Tauchen', call: 'Rufen',
+    tipNone: 'Wähle eine Fähigkeit, dann tippe ein Küken an.',
+    tipBuild: 'Bauen: Tippe ein Küken an. Es legt fünf Zweigstufen schräg nach oben.',
+    tipDig: 'Graben: Tippe ein Küken an, das auf Sand steht. Es gräbt gerade nach unten.',
+    tipSit: 'Sitz: Tippe ein Küken an. Die anderen halten dort. Nochmal antippen lässt es laufen.',
+    tipFlutter: 'Flattern: Tippe ein Küken an. Ein Hüpfer, etwa drei Blöcke hoch.',
+    tipDive: 'Tauchen: Tippe ein schwimmendes Küken an. Es taucht ab und kommt hinter dem Hindernis hoch.',
+    whyState: 'Dieses Küken ist beschäftigt. Warte, bis es läuft.', whyHard: 'Küken können nur durch Sand graben.',
+    whyBlocked: 'Hier ist kein Platz zum Bauen.', whyShallow: 'Das Wasser ist hier zu flach zum Tauchen.', whySwim: 'Nur ein schwimmendes Küken kann tauchen.',
+    pickFirst: 'Wähle zuerst eine Fähigkeit.', noneLeft: '{s} ist aufgebraucht.', noCalls: 'Mama kann nicht mehr rufen.',
+    howTitle: 'So geht es', how1: '<b>Wähle unten eine Fähigkeit</b>, dann <b>tippe ein Küken an</b>.', how2: 'Bring genug Küken in den Heimatteich.',
+    how3: 'Ziehen verschiebt die Ansicht. Zwei Finger oder das Mausrad zoomen. Mit dem Fadenkreuz folgt die Kamera der Gruppe.', how4: 'Auch in der Pause kannst du Fähigkeiten vergeben. Nimm dir Zeit zum Zielen.',
+    lgBuild: 'Legt fünf Zweigstufen schräg nach oben.', lgDig: 'Gräbt gerade nach unten. Geht nur in Sand.', lgSit: 'Bleibt sitzen und hält die anderen auf. Nochmal antippen lässt es laufen.',
+    lgFlutter: 'Ein Hüpfer über eine Stufe oder kleine Lücke.', lgDive: 'Ein schwimmendes Küken taucht unter einem Hindernis durch.', lgCall: 'Mama quakt. Alle Küken drehen sich zu ihr, und der Fuchs flieht in seinen Bau.',
+    gotIt: 'Alles klar', next: 'Nächstes Level', again: 'Nochmal spielen', retry: 'Nochmal versuchen', levels: 'Level',
+    homeTitle: 'Daheim!', failTitle: 'Knapp daneben', wonText: '{s} von {t} Küken paddeln um Mama herum.', allHome: ' Niemand blieb zurück.', lastLevel: ' Das war vorerst das letzte Level.',
+    failText: 'Nur {s} von {t} haben es zum Teich geschafft. Mama braucht mindestens {n}.',
+    quack: 'Quak!', sign: 'DAHEIM', nogl: 'Die 3D-Ansicht konnte nicht starten. Das Spiel braucht WebGL und die Bibliothek Three.js, und eines davon wurde in diesem Browser nicht geladen.',
+    aPause: 'Pause (Leertaste)', aResume: 'Weiter (Leertaste)', aSpeed: 'Tempo (F)', aRestart: 'Level neu starten (R)', aFollow: 'Kamera folgt der Gruppe (C)', aLevels: 'Alle Level', aHelp: 'So geht es',
+    aLang: 'Sprache: Deutsch. Tippen für Englisch', aSit: 'Sitzendes Küken zeigen', snd2: 'Ton: Geräusche und Musik', snd1: 'Ton: nur Geräusche', snd0: 'Ton: aus'
+  }
+};
+function tr(key, vars) {
+  let str = T[lang][key]; if (str === undefined) str = T.en[key] || key;
+  if (vars) for (const k in vars) str = str.replace('{' + k + '}', vars[k]);
+  return str;
+}
+
+// Every sound is synthesised in the browser. There are no audio files.
+const Sound = (() => {
+  let ctx = null, sfx = null, mus = null, noiseBuf = null, timer = null, nextT = 0, step = 0, wantMusic = false;
+  const last = {};
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  function apply() { if (!ctx) return; sfx.gain.value = store.sound >= 1 ? 0.5 : 0; mus.gain.value = store.sound >= 2 ? 0.13 : 0; }
+  function unlock() {
+    try {
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return false;
+        ctx = new AC();
+        sfx = ctx.createGain(); sfx.connect(ctx.destination);
+        mus = ctx.createGain(); mus.connect(ctx.destination);
+        const n = ctx.sampleRate * 0.5; noiseBuf = ctx.createBuffer(1, n, ctx.sampleRate);
+        const data = noiseBuf.getChannelData(0); for (let i = 0; i < n; i++) data[i] = Math.random() * 2 - 1;
+        apply();
+      }
+      if (ctx.state === 'suspended') { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); }
+      return true;
+    } catch (e) { ctx = null; return false; }
+  }
+  function tone(type, f0, f1, dur, vol, when, dest, attack) {
+    const t = when || ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t);
+    if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + (attack || 0.008)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(dest || sfx); o.start(t); o.stop(t + dur + 0.03);
+  }
+  function noise(dur, vol, kind, f0, f1, when) {
+    const t = when || ctx.currentTime, n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    n.buffer = noiseBuf; f.type = kind; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + dur + 0.02);
+  }
+  function quackAt(t, f) {
+    const o = ctx.createOscillator(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.72, t + 0.15);
+    bp.type = 'bandpass'; bp.frequency.value = 1150; bp.Q.value = 2.2;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.9, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
+    o.connect(bp); bp.connect(g); g.connect(sfx); o.start(t); o.stop(t + 0.2);
+  }
+  const GAP = { splash: 0.07, dig: 0.09, plank: 0.05, home: 0.08, peep: 0.04, nope: 0.1, lost: 0.15 };
+  function play(name) {
+    if (!ctx || store.sound < 1 || ctx.state !== 'running') return;
+    const t = ctx.currentTime;
+    if (last[name] !== undefined && t - last[name] < (GAP[name] || 0)) return;
+    last[name] = t;
+    try {
+      switch (name) {
+        case 'peep': tone('sine', 2100, 3100, 0.09, 0.35); break;
+        case 'stand': tone('sine', 2600, 1900, 0.08, 0.3); break;
+        case 'nope': tone('triangle', 190, 150, 0.12, 0.5); break;
+        case 'quack': quackAt(t, 340); quackAt(t + 0.21, 320); break;
+        case 'splash': noise(0.28, 0.5, 'lowpass', 1800, 300); tone('sine', 520, 180, 0.12, 0.25); break;
+        case 'dig': noise(0.07, 0.3, 'highpass', 1400, 2600); break;
+        case 'plank': tone('triangle', 330, 190, 0.07, 0.6); noise(0.03, 0.2, 'highpass', 2500, 3500); break;
+        case 'home': tone('sine', 880, 880, 0.18, 0.3); tone('sine', 1318, 1318, 0.26, 0.3, t + 0.09); break;
+        case 'lost': tone('sine', 900, 190, 0.5, 0.3); break;
+        case 'win': [72, 76, 79, 84].forEach((m, i) => tone('triangle', hz(m), hz(m), 0.34, 0.45, t + i * 0.13)); break;
+        case 'honk': tone('square', 466, 466, 0.16, 0.16); tone('square', 370, 370, 0.16, 0.16); break;
+        case 'vroom': noise(0.5, 0.45, 'lowpass', 900, 150); break;
+        case 'crash': noise(0.25, 0.5, 'bandpass', 900, 300); tone('triangle', 220, 90, 0.2, 0.5); break;
+        case 'yip': tone('sawtooth', 700, 1100, 0.09, 0.25); tone('sawtooth', 600, 300, 0.2, 0.25, t + 0.1); break;
+        case 'fail': [67, 64, 60].forEach((m, i) => tone('triangle', hz(m), hz(m), 0.4, 0.4, t + i * 0.22)); break;
+      }
+    } catch (e) {}
+  }
+  // a small waddling tune, eight bars of eighth notes (MIDI note numbers, 0 = rest)
+  const MEL = [72,0,76,0,79,0,76,0, 81,0,79,0,76,0,74,0, 72,0,74,0,76,79,76,0, 74,0,0,0,0,0,0,0,
+               76,0,79,0,81,0,84,0, 81,0,79,0,76,0,79,0, 74,0,76,0,74,72,69,0, 72,0,0,0,0,0,0,0];
+  const BASS = [48, 45, 48, 43, 48, 41, 43, 48];
+  const EIGHTH = 60 / 104 / 2;
+  function schedule() {
+    if (!ctx || ctx.state !== 'running') return;
+    if (nextT < ctx.currentTime) nextT = ctx.currentTime + 0.05;
+    while (nextT < ctx.currentTime + 0.3) {
+      const i = step % 64, m = MEL[i], b = BASS[i >> 3];
+      if (m) tone('triangle', hz(m), hz(m), 0.36, 0.5, nextT, mus, 0.012);
+      if (i % 8 === 0) tone('sine', hz(b), hz(b), 0.5, 0.8, nextT, mus, 0.02);
+      if (i % 8 === 4) tone('sine', hz(b + 7), hz(b + 7), 0.4, 0.5, nextT, mus, 0.02);
+      step++; nextT += EIGHTH;
+    }
+  }
+  function music(on) {
+    wantMusic = on;
+    const run = on && store.sound >= 2 && !!ctx;
+    if (run && !timer) { nextT = 0; timer = setInterval(schedule, 70); }
+    else if (!run && timer) { clearInterval(timer); timer = null; }
+  }
+  return { unlock, play, music, refresh() { apply(); music(wantMusic); } };
+})();
+
+// ===================== 3D setup =====================
+const canvas = $('stage');
+let renderer = null;
+try {
+  if (typeof THREE === 'undefined') throw new Error('three.js missing');
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+} catch (e) {
+  $('menu').hidden = true; $('nogl').hidden = false;
+  return;
+}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(28, 1, 1, 700);
+scene.add(new THREE.HemisphereLight(0xe6f6ff, 0x9a8a66, 0.78));
+const sun = new THREE.DirectionalLight(0xfff0cf, 0.8);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.near = 10; sun.shadow.camera.far = 170;
+sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.05;
+scene.add(sun, sun.target);
+
+const GEO = {
+  box: new THREE.BoxGeometry(1, 1, 1),
+  sph: new THREE.SphereGeometry(1, 18, 14),
+  cone: new THREE.ConeGeometry(1, 1, 12),
+  cyl: new THREE.CylinderGeometry(1, 1, 1, 12),
+  torus: new THREE.TorusGeometry(1.05, 0.38, 10, 22)
+};
+const matCache = new Map();
+function cached(kind, Ctor, c, o) {
+  const k = kind + c + (o ? JSON.stringify(o) : '');
+  let m = matCache.get(k);
+  if (!m) { m = new Ctor(Object.assign({ color: c }, o || {})); matCache.set(k, m); }
+  return m;
+}
+const mat = (c, o) => cached('s', THREE.MeshStandardMaterial, c, Object.assign({ roughness: 0.86, metalness: 0 }, o || {}));
+const flat = (c, o) => cached('b', THREE.MeshBasicMaterial, c, o);
+function mesh(geo, m, sx, sy, sz, px, py, pz, parent, shadow) {
+  const me = new THREE.Mesh(geo, m);
+  me.scale.set(sx, sy, sz); me.position.set(px, py, pz);
+  if (shadow !== false) me.castShadow = true;
+  (parent || scene).add(me);
+  return me;
+}
+function rnd(x, y) {
+  let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+
+let cur = 0;
+let game = new Game(makeLevel(LEVELS[0]));
+const ZF = 2, ZB = -5, ZD = ZF - ZB, ZC = (ZF + ZB) / 2;   // the level is a slab from z=-5 (back) to z=2 (front); ducks walk at z=0
+const MAXC = 4200;
+
+// ===================== terrain =====================
+function instanced(cap, cast) {
+  const im = new THREE.InstancedMesh(GEO.box, mat(0xffffff), cap);
+  im.setColorAt(0, new THREE.Color(1, 1, 1));   // allocates the colour buffer at full capacity
+  im.count = 0; im.frustumCulled = false; im.castShadow = cast; im.receiveShadow = true;
+  scene.add(im);
+  return im;
+}
+const blocks = instanced(MAXC, true), caps = instanced(MAXC, false), twigs = instanced(800, true), plates = instanced(MAXC, false);
+const origTop = new Int16Array(200);
+const dummy = new THREE.Object3D(), tint = new THREE.Color();
+function place(im, i, px, py, pz, sx, sy, sz) {
+  dummy.position.set(px, py, pz); dummy.scale.set(sx, sy, sz); dummy.updateMatrix();
+  im.setMatrixAt(i, dummy.matrix); im.setColorAt(i, tint);
+}
+function rebuildTerrain() {
+  const W = game.W, H = game.H;
+  let nb = 0, nc = 0, nt = 0, np = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const t = game.g[y * W + x], r = rnd(x, y);
+    if (t === EARTH || t === SAND || t === STONE || t === ROAD) {
+      if (t === EARTH) {
+        let depth = 0; while (depth < 5 && game.solid(x, y + 1 + depth)) depth++;
+        tint.setHSL(0.072 + r * 0.012, 0.42, 0.37 - depth * 0.024 + r * 0.03);
+      } else if (t === SAND) tint.setHSL(0.115, 0.5, 0.62 + r * 0.05);
+      else if (t === STONE) tint.setHSL(0.57, 0.07, 0.5 + r * 0.08);
+      else tint.setHSL(0.6, 0.06, 0.27 + r * 0.03);
+      if (nb < MAXC) place(blocks, nb++, x + 0.5, y + 0.5, ZC, 1, 1, ZD);
+      if (t === EARTH && game.type(x, y + 1) === AIR && nc < MAXC) {
+        tint.setHSL(0.26 + r * 0.035, 0.52, 0.41 + r * 0.06);
+        place(caps, nc++, x + 0.5, y + 0.95, ZC + 0.07, 1, 0.26, ZD + 0.18);
+      }
+    } else if (t === TWIG && nt < 800) {
+      tint.setHSL(0.075, 0.4, 0.33 + r * 0.08);
+      place(twigs, nt++, x + 0.5, y + 0.74, 0, 1, 0.52, 2.7);
+    }
+    if (t !== EARTH && t !== SAND && t !== STONE && t !== ROAD && y <= origTop[x] && np < MAXC) {   // back wall behind caves, shafts and water
+      tint.setHSL(0.07, 0.35, 0.2 + r * 0.03);
+      place(plates, np++, x + 0.5, y + 0.5, ZB + 0.15, 1, 1, 0.3);
+    }
+  }
+  for (const [im, n] of [[blocks, nb], [caps, nc], [twigs, nt], [plates, np]]) {
+    im.count = n; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true;
+  }
+}
+
+// ---------- scenery that belongs to one level ----------
+const levelGroup = new THREE.Group(); scene.add(levelGroup);
+const signMats = {};
+function signMaterial() {
+  if (signMats[lang]) return signMats[lang];
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+  const c2 = cv.getContext('2d'), word = tr('sign');
+  c2.fillStyle = '#fffaf0'; c2.fillRect(0, 0, 256, 128);
+  c2.lineWidth = 12; c2.strokeStyle = '#12303a'; c2.strokeRect(6, 6, 244, 116);
+  c2.fillStyle = '#12303a'; c2.font = '900 ' + (word.length > 4 ? 56 : 76) + 'px "Grandstander","Trebuchet MS",sans-serif'; c2.textAlign = 'center'; c2.textBaseline = 'middle';
+  c2.fillText(word, 128, 70);
+  return (signMats[lang] = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) }));
+}
+let carVis = [], foxVis = [], flowVis = [], signBoard = null;
+function buildScenery() {
+  const g = levelGroup, W = game.W, H = game.H, L = game.L;
+  while (g.children.length) g.remove(g.children[0]);
+  carVis = []; foxVis = []; flowVis = []; signBoard = null;
+  for (let x = 0; x < W; x++) {
+    origTop[x] = -1;
+    for (let y = H - 1; y >= 0; y--) if (game.g[y * W + x] !== AIR) { origTop[x] = y; break; }
+  }
+  const topType = x => origTop[x] < 0 ? AIR : game.g[origTop[x] * W + x];
+  const clear = (x, y0, n) => { for (let y = y0; y < y0 + n; y++) if (game.type(x, y) !== AIR) return false; return true; };
+
+  // water, merged into rectangles so there are no seams inside a pool
+  const seen = new Uint8Array(W * H);
+  const mWater = mat(0x3aa9c6, { transparent: true, opacity: 0.6, roughness: 0.2, depthWrite: false });
+  for (let y = H - 1; y >= 0; y--) for (let x = 0; x < W; x++) {
+    if (game.g[y * W + x] !== WATER || seen[y * W + x]) continue;
+    let x1 = x; while (x1 + 1 < W && game.g[y * W + x1 + 1] === WATER && !seen[y * W + x1 + 1]) x1++;
+    let y0 = y;
+    for (;;) {
+      if (y0 - 1 < 0) break;
+      let ok = true;
+      for (let xx = x; xx <= x1; xx++) if (game.g[(y0 - 1) * W + xx] !== WATER || seen[(y0 - 1) * W + xx]) { ok = false; break; }
+      if (!ok) break; y0--;
+    }
+    for (let yy = y0; yy <= y; yy++) for (let xx = x; xx <= x1; xx++) seen[yy * W + xx] = 1;
+    const top = y + 1 - 0.18;
+    mesh(GEO.box, mWater, x1 - x + 1, top - y0, ZD - 0.5, (x + x1 + 1) / 2, (top + y0) / 2, ZC + 0.05, g, false).renderOrder = 2;
+  }
+
+  // ground that continues below and beside the level; empty columns become dark storm drains
+  const mDeep = mat(0x5a4330), mSide = mat(0x7a5a3c), mGrass = mat(0x5f9c4a), mDark = flat(0x1a1719), mKerb = mat(0x6f777c);
+  const slab = (x0, x1, y0, y1, m) => { const s = mesh(GEO.box, m, x1 - x0, y1 - y0, ZD, (x0 + x1) / 2, (y0 + y1) / 2, ZC, g, false); s.receiveShadow = true; return s; };
+  let from = -90;
+  for (let x = 0; x < W; x++) {
+    if (origTop[x] >= 0) continue;
+    let x1 = x; while (x1 + 1 < W && origTop[x1 + 1] < 0) x1++;
+    if (x > from) slab(from, x, -260, 0, mDeep);
+    const lt = x > 0 ? origTop[x - 1] + 1 : 0, rt = x1 + 1 < W ? origTop[x1 + 1] + 1 : 0, top = Math.max(lt, rt);
+    mesh(GEO.box, mDark, x1 + 1 - x, top + 260, 0.3, (x + x1 + 1) / 2, (top - 260) / 2, ZB + 0.15, g, false);
+    if (x > 0) mesh(GEO.box, mKerb, 0.5, 0.5, ZD + 0.3, x - 0.25, lt - 0.25, ZC, g);
+    if (x1 + 1 < W) mesh(GEO.box, mKerb, 0.5, 0.5, ZD + 0.3, x1 + 1.25, rt - 0.25, ZC, g);
+    from = x1 + 1; x = x1;
+  }
+  slab(from, W + 90, -260, 0, mDeep);
+  const lTop = origTop[0] + 1, rTop = origTop[W - 1] + 1;
+  if (lTop > 0) { slab(-90, 0, 0, lTop, mSide); slab(-90, 0, lTop - 0.18, lTop + 0.08, mGrass).scale.z = ZD + 0.18; }
+  if (rTop > 0) { slab(W, W + 90, 0, rTop, mSide); slab(W, W + 90, rTop - 0.18, rTop + 0.08, mGrass).scale.z = ZD + 0.18; }
+
+  // nest
+  const nx = L.nest.x - 0.2, ny = L.nest.y;
+  const nest = new THREE.Mesh(GEO.torus, mat(0x9c7a45));
+  nest.rotation.x = Math.PI / 2; nest.scale.set(1, 1, 0.8); nest.position.set(nx, ny + 0.28, -1.0); nest.castShadow = true; g.add(nest);
+  mesh(GEO.cyl, mat(0x7d5c2e), 1.0, 0.18, 1.0, nx, ny + 0.1, -1.0, g);
+  mesh(GEO.sph, mat(0xf6f1e4), 0.24, 0.3, 0.24, nx - 0.3, ny + 0.36, -1.05, g);
+  mesh(GEO.sph, mat(0xf6f1e4), 0.22, 0.28, 0.22, nx + 0.3, ny + 0.34, -0.8, g);
+
+  // trees, bushes and flowers along the back of the slab
+  const mTrunk = mat(0x7a5232), greens = [mat(0x2f7d4a), mat(0x3f8f55), mat(0x55a35a), mat(0x2a6b45)];
+  const fir = (x, y, z, s) => {
+    mesh(GEO.cyl, mTrunk, 0.2 * s, 1.2 * s, 0.2 * s, x, y + 0.6 * s, z, g);
+    mesh(GEO.cone, greens[3], 1.25 * s, 1.9 * s, 1.25 * s, x, y + 1.9 * s, z, g);
+    mesh(GEO.cone, greens[0], 1.0 * s, 1.7 * s, 1.0 * s, x, y + 2.9 * s, z, g);
+    mesh(GEO.cone, greens[3], 0.72 * s, 1.5 * s, 0.72 * s, x, y + 3.8 * s, z, g);
+  };
+  const leafy = (x, y, z, s) => {
+    mesh(GEO.cyl, mTrunk, 0.22 * s, 1.8 * s, 0.22 * s, x, y + 0.9 * s, z, g);
+    mesh(GEO.sph, greens[1], 1.25 * s, 1.1 * s, 1.1 * s, x, y + 2.5 * s, z, g);
+    mesh(GEO.sph, greens[2], 0.85 * s, 0.8 * s, 0.8 * s, x + 0.7 * s, y + 3.1 * s, z + 0.3, g);
+    mesh(GEO.sph, greens[0], 0.8 * s, 0.75 * s, 0.75 * s, x - 0.75 * s, y + 2.9 * s, z - 0.2, g);
+  };
+  const bush = (x, y, z, s) => { mesh(GEO.sph, greens[1], 0.8 * s, 0.55 * s, 0.6 * s, x, y + 0.4 * s, z, g); mesh(GEO.sph, greens[2], 0.5 * s, 0.42 * s, 0.45 * s, x + 0.6 * s, y + 0.3 * s, z + 0.2, g); };
+  const seed = 31 + cur * 7;
+  let skip = 0;
+  for (let x = 2; x < W - 1; x++) {
+    if (skip > 0) { skip--; continue; }
+    const t = origTop[x];
+    if (topType(x) !== EARTH || origTop[x - 1] !== t || origTop[x + 1] !== t || Math.abs(x + 0.5 - L.nest.x) < 3) continue;
+    const r = rnd(x, seed);
+    if (r > 0.26) continue;
+    const z = -3.2 - rnd(x, 5) * 1.0, s = 0.95 + rnd(x, 9) * 0.3;
+    const tall = clear(x, t + 1, 7) && clear(x - 1, t + 1, 7) && clear(x + 1, t + 1, 7);
+    if (tall && r < 0.16) (rnd(x, 2) < 0.5 ? fir : leafy)(x + 0.5, t + 1, z, s); else bush(x + 0.5, t + 1, z - 0.3, 0.8 + rnd(x, 3) * 0.4);
+    skip = 3;
+  }
+  if (lTop > 0) { fir(-6, lTop, -3.2, 1.5); leafy(-13, lTop, -3.8, 1.3); fir(-20, lTop, -2.8, 1.2); }
+  if (rTop > 0) { leafy(W + 5, rTop, -3.5, 1.4); fir(W + 12, rTop, -3.0, 1.5); bush(W + 2, rTop, -3.8, 1.2); leafy(W + 21, rTop, -3.6, 1.2); }
+  const petals = [mat(0xfff6e0), mat(0xff9fb5), mat(0xffd23f), mat(0xc9b6ff)], mStem = mat(0x4f9d4f);
+  for (let i = 0; i < 56; i++) {
+    const x = 1.5 + rnd(i, 91 + cur) * (W - 3), cx = Math.floor(x);
+    if (topType(cx) !== EARTH) continue;
+    const y = origTop[cx] + 1.08, z = rnd(i, 17) < 0.3 ? 1.2 + rnd(i, 5) * 0.6 : -4.6 + rnd(i, 5) * 3.2;
+    mesh(GEO.cyl, mStem, 0.03, 0.34, 0.03, x, y + 0.17, z, g, false);
+    mesh(GEO.sph, petals[i % 4], 0.11, 0.09, 0.11, x, y + 0.38, z, g, false);
+  }
+
+  // the home pond: reeds, lily pads and a sign
+  const span = L.gx1 - L.gx0 + 1, wt = origTop[L.gx0];
+  let wb = wt; while (wb > 0 && game.g[(wb - 1) * W + L.gx0] === WATER) wb--;
+  const mReed = mat(0x5f9c4a), mCat = mat(0x6b4426), mPad = mat(0x4f9a52);
+  for (let i = 0; i < span * 2; i++) {
+    const front = i % 5 === 0;
+    const x = L.gx0 + 0.6 + rnd(i, 3) * (span - 1.2), z = front ? 1.45 + rnd(i, 8) * 0.35 : -4.6 + rnd(i, 8) * 1.5, h = (wt + 1 - wb) + 0.7 + rnd(i, 12) * 1.6;
+    const st = mesh(GEO.cyl, mReed, 0.045, h, 0.045, x, wb + h / 2, z, g); st.rotation.z = (rnd(i, 4) - 0.5) * 0.16;
+    if (i % 3 !== 1) mesh(GEO.cyl, mCat, 0.12, 0.62, 0.12, x - st.rotation.z * h * 0.5, wb + h + 0.2, z, g);
+  }
+  for (let i = 0; i < Math.round(span * 0.6); i++) {
+    const x = L.gx0 + 1 + rnd(i, 21) * (span - 2), z = i % 3 === 0 ? 1.15 + rnd(i, 6) * 0.3 : -4.2 + rnd(i, 6) * 1.9, r = 0.4 + rnd(i, 14) * 0.25;
+    mesh(GEO.cyl, mPad, r, 0.05, r, x, wt + 0.84, z, g, false);
+    if (i % 2 === 0) mesh(GEO.sph, petals[1], 0.16, 0.12, 0.16, x + 0.1, wt + 0.95, z, g, false);
+  }
+  for (let c = L.gx1 + 1; c <= Math.min(W - 1, L.gx1 + 3); c++) {
+    if (topType(c) !== EARTH) continue;
+    const sx = Math.min(c + 1.9, W - 0.4), sy = origTop[c] + 1;
+    const board = new THREE.Mesh(GEO.box, [mTrunk, mTrunk, mTrunk, mTrunk, signMaterial(), mTrunk]);
+    board.scale.set(2.4, 1.2, 0.14); board.position.set(sx, sy + 2.4, 0.9); board.rotation.y = -0.18; board.castShadow = true; g.add(board); signBoard = board;
+    mesh(GEO.cyl, mTrunk, 0.11, 2.4, 0.11, sx, sy + 1.2, 0.8, g);
+    break;
+  }
+
+  // roads: a causeway that runs to the back of the scene, a traffic light and one car
+  const mAsph = mat(0x474c52), mLine = flat(0xf3efe2), mPost = mat(0x3a3f44), mTyre = mat(0x1d1f22), carCols = [0xd9482b, 0x2f7fc1, 0xf2b01e, 0x4aa36b];
+  L.roads.forEach((r, i) => {
+    const w = r.x1 - r.x0 + 1, mx = (r.x0 + r.x1 + 1) / 2;
+    const bank = mesh(GEO.box, mSide, w, r.y + 259.9, 30, mx, (r.y - 260) / 2, ZB - 15, g, false); bank.receiveShadow = true;
+    const top = mesh(GEO.box, mAsph, w, 0.08, 30 + ZD + 0.2, mx, r.y - 0.02, ZB - 15 + (ZD + 0.2) / 2, g, false); top.receiveShadow = true;
+    for (let z = -33; z < ZF; z += 2.2) mesh(GEO.box, mLine, 0.14, 0.02, 1.0, mx, r.y + 0.035, z, g, false);
+    mesh(GEO.cyl, mPost, 0.09, 2.6, 0.09, r.x0 - 0.45, r.y + 1.3, 1.55, g);
+    mesh(GEO.box, mPost, 0.5, 0.9, 0.4, r.x0 - 0.45, r.y + 2.9, 1.55, g);
+    const lamp = mesh(GEO.sph, flat(0x35d06a), 0.17, 0.17, 0.12, r.x0 - 0.45, r.y + 2.9, 1.78, g, false);
+    const car = new THREE.Group(), cw2 = r.half * 2 - 0.2;
+    mesh(GEO.box, mat(carCols[(i + cur) % 4]), cw2, 0.75, 3.0, 0, 0.72, 0, car);
+    mesh(GEO.box, mat(0xdfeef5), cw2 * 0.86, 0.55, 1.5, 0, 1.3, -0.2, car);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const wh = mesh(GEO.cyl, mTyre, 0.36, 0.26, 0.36, sx * cw2 * 0.5, 0.36, sz * 0.95, car); wh.rotation.z = Math.PI / 2; }
+    mesh(GEO.box, flat(0xfff6c9), cw2 * 0.25, 0.16, 0.06, -cw2 * 0.28, 0.82, 1.52, car, false); mesh(GEO.box, flat(0xfff6c9), cw2 * 0.25, 0.16, 0.06, cw2 * 0.28, 0.82, 1.52, car, false);
+    car.position.set(r.cx, r.y, -40); car.visible = false; g.add(car);
+    carVis.push({ r, car, lamp, lastZ: null });
+  });
+  // fox dens and foxes
+  const mFox = mat(0xdd6f24), mFoxDark = mat(0x4a2a17), mWhite = mat(0xfbf3e6);
+  game.foxes.forEach(f => {
+    mesh(GEO.sph, mat(0x6b4a30), 1.5, 1.0, 1.1, f.den, f.y - 0.1, -2.0, g);
+    mesh(GEO.sph, flat(0x1a1310), 0.62, 0.55, 0.3, f.den, f.y + 0.42, -1.05, g, false);
+    const fox = new THREE.Group(), body = new THREE.Group(); fox.add(body);
+    mesh(GEO.sph, mFox, 0.78, 0.36, 0.33, 0, 0.62, 0, body);
+    mesh(GEO.sph, mFox, 0.3, 0.28, 0.27, 0.78, 0.86, 0, body);
+    const snout = mesh(GEO.cone, mWhite, 0.14, 0.4, 0.14, 1.12, 0.8, 0, body); snout.rotation.z = -Math.PI / 2;
+    mesh(GEO.sph, mFoxDark, 0.05, 0.05, 0.05, 1.32, 0.8, 0, body, false);
+    for (const sz of [-1, 1]) { mesh(GEO.cone, mFoxDark, 0.1, 0.28, 0.1, 0.72, 1.2, sz * 0.15, body); mesh(GEO.sph, mFoxDark, 0.04, 0.04, 0.04, 0.95, 0.94, sz * 0.2, body, false); }
+    const tail = new THREE.Group(); tail.position.set(-0.7, 0.72, 0); body.add(tail);
+    mesh(GEO.sph, mFox, 0.5, 0.2, 0.2, -0.45, 0.1, 0, tail); mesh(GEO.sph, mWhite, 0.2, 0.17, 0.17, -0.88, 0.14, 0, tail);
+    const legs = [];
+    for (const sx of [-0.45, 0.45]) for (const sz of [-1, 1]) legs.push(mesh(GEO.cyl, mFoxDark, 0.07, 0.42, 0.07, sx, 0.21, sz * 0.16, fox));
+    fox.scale.setScalar(1.2); g.add(fox);
+    foxVis.push({ f, fox, body, tail, legs, yaw: 0 });
+  });
+  // currents: pale streaks that drift along the surface
+  const mStreak = flat(0xffffff, { transparent: true, opacity: 0.55 });
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const fl = L.flow[y * W + x];
+    if (!fl || game.type(x, y + 1) === WATER || (x > 0 && L.flow[y * W + x - 1] === fl && game.type(x - 1, y + 1) !== WATER)) continue;
+    let x1 = x; while (x1 + 1 < W && L.flow[y * W + x1 + 1] === fl && game.type(x1 + 1, y + 1) !== WATER) x1++;
+    const len = x1 - x + 1;
+    for (let k = 0; k < Math.max(2, Math.round(len / 2.2)); k++) {
+      const z = [-3.6, -1.6, 0.9, -2.7, 0.2][k % 5];
+      const me = mesh(GEO.box, mStreak, 0.8, 0.02, 0.1, x, y + 0.83, z, g, false); me.renderOrder = 3;
+      flowVis.push({ me, x0: x, len, base: k * 2.2 + (k % 3) * 0.5, dir: fl });
+    }
+  }
+
+  sun.target.position.set(W / 2, H / 3, -1);
+  sun.position.set(W / 2 - 26, H / 3 + 52, 49);
+  const sc = sun.shadow.camera;
+  sc.left = -(W / 2 + 18); sc.right = W / 2 + 18; sc.top = 36; sc.bottom = -30; sc.updateProjectionMatrix();
+}
+
+// ---------- far backdrop, shared by all levels: hills, the Alps, sun, clouds (unlit, like paper cut-outs) ----------
+const clouds = [];
+(function buildBackdrop() {
+  const g = new THREE.Group(); scene.add(g);
+  const hill = (x, y, z, rx, ry, c) => mesh(GEO.sph, flat(c), rx, ry, 6, x, y, z, g, false);
+  hill(8, -6, -26, 30, 20, 0x8cc47a); hill(52, -9, -30, 36, 22, 0x7fbb74); hill(96, -5, -27, 30, 20, 0x8cc47a); hill(-30, -4, -28, 26, 22, 0x7fbb74);
+  hill(30, -4, -52, 44, 24, 0xa6d49a); hill(88, -8, -56, 50, 28, 0xa6d49a); hill(-24, -8, -54, 44, 28, 0xb2dba6); hill(140, -6, -52, 40, 25, 0xb2dba6);
+  const alp = (x, z, r, h) => {
+    mesh(GEO.cone, flat(0x9cc3d8), r, h, r * 0.4, x, h / 2 - 12, z, g, false);
+    mesh(GEO.cone, flat(0xf6fbff), r * 0.36, h * 0.36, r * 0.15, x, h * 0.82 - 12 + 0.05, z + 0.5, g, false);
+  };
+  alp(16, -120, 40, 45); alp(58, -128, 46, 49); alp(98, -118, 38, 44); alp(-28, -124, 42, 42); alp(142, -126, 44, 47);
+  mesh(GEO.sph, flat(0xfff3b8), 5, 5, 0.5, 118, 37, -140, g, false);
+  const m = flat(0xffffff, { transparent: true, opacity: 0.92 });
+  for (let i = 0; i < 6; i++) {
+    const c = new THREE.Group();
+    for (let k = 0; k < 4; k++) mesh(GEO.sph, m, 3.2 + rnd(i, k) * 2.4, 1.7 + rnd(k, i) * 0.9, 1.5, (k - 1.5) * 3.4, rnd(i + 7, k) * 1.2, 0, c, false);
+    c.position.set(-40 + i * 34 + rnd(i, 99) * 12, 27 + rnd(i, 55) * 7, -70 - rnd(i, 31) * 25);
+    c.userData.v = 0.35 + rnd(i, 77) * 0.4;
+    scene.add(c); clouds.push(c);
+  }
+})();
+
+// ===================== ducks =====================
+function makeDuck(o) {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const mBody = mat(o.body), mHead = mat(o.head || o.body), mBeak = mat(o.beak), mEye = mat(0x16181a, { roughness: 0.3 }), mWing = mat(o.wing || o.body);
+  const baby = !!o.baby, hs = baby ? 0.34 : 0.27;
+  mesh(GEO.sph, mBody, 0.58, 0.42, 0.44, -0.04, 0.5, 0, body);
+  const tail = mesh(GEO.cone, mWing, 0.16, 0.36, 0.16, -0.58, 0.68, 0, body); tail.rotation.z = 0.95;
+  if (!baby) { const neck = mesh(GEO.cyl, mHead, 0.15, 0.44, 0.15, 0.31, 0.84, 0, body); neck.rotation.z = -0.28; }
+  const head = new THREE.Group(); head.position.set(0.36, baby ? 0.98 : 1.1, 0); body.add(head);
+  mesh(GEO.sph, mHead, hs, hs, hs, 0, 0, 0, head);
+  mesh(GEO.sph, mBeak, 0.19, 0.075, 0.14, hs + 0.1, -0.05, 0, head);
+  mesh(GEO.sph, mEye, 0.05, 0.05, 0.05, hs * 0.55, 0.09, hs * 0.74, head, false);
+  mesh(GEO.sph, mEye, 0.05, 0.05, 0.05, hs * 0.55, 0.09, -hs * 0.74, head, false);
+  const twig = mesh(GEO.cyl, mat(0x7a4f28), 0.035, 0.8, 0.035, hs + 0.26, -0.05, 0, head); twig.rotation.x = Math.PI / 2; twig.visible = false;
+  const wings = [];
+  for (const s of [1, -1]) {
+    const pivot = new THREE.Group(); pivot.position.set(-0.06, 0.7, s * 0.37); body.add(pivot);
+    mesh(GEO.sph, mWing, 0.36, 0.2, 0.08, -0.04, -0.15, s * 0.05, pivot);
+    if (o.patch) mesh(GEO.box, mat(o.patch), 0.2, 0.08, 0.03, -0.2, -0.17, s * 0.13, pivot, false);
+    wings.push(pivot);
+  }
+  const feet = [];
+  for (const s of [1, -1]) feet.push(mesh(GEO.box, mBeak, 0.22, 0.05, 0.15, 0.02, 0.03, s * 0.17, root));
+  root.scale.setScalar(o.scale);
+  scene.add(root);
+  return { root, body, head, wings, feet, twig, yaw: -0.32, px: 0, py: 0, z: 0 };
+}
+const DUCKLING = { body: 0xffd23f, head: 0xffdd66, wing: 0xf5bf2a, beak: 0xf47b2a, baby: true, scale: 0.88 };
+const MAMA = { body: 0x8a623c, head: 0x9b744a, wing: 0x6d4a2a, beak: 0xf0a030, patch: 0x3f78c9, scale: 1.55 };
+
+function angDiff(a, b) { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; }
+function animate(v, state, dir, age, dt) {
+  const k = Math.min(1, dt * 14), w = age * 13;
+  let yaw = dir > 0 ? -0.32 : Math.PI + 0.32;
+  let roll = 0, pitch = 0, bob = 0, wing = 0.04, sy = 1, foot = 0, feetOn = true, twig = false;
+  switch (state) {
+    case 'walk': roll = Math.sin(w) * 0.17; bob = Math.abs(Math.sin(w)) * 0.05; foot = Math.sin(w) * 0.13; break;
+    case 'idle': bob = Math.sin(age * 2.4) * 0.015; break;
+    case 'swim': case 'home': bob = Math.sin(age * 3) * 0.03; pitch = Math.sin(age * 2.2) * 0.04; feetOn = false; break;
+    case 'fall': wing = 1.0 + Math.sin(age * 40) * 0.5; pitch = 0.25; break;
+    case 'flutter': case 'fly': wing = 0.9 + Math.sin(age * 42) * 0.7; pitch = 0.2; feetOn = false; break;
+    case 'build': pitch = -Math.abs(Math.sin(age * 7)) * 0.4; twig = true; break;
+    case 'dive': pitch = -0.5; feetOn = false; bob = Math.sin(age * 9) * 0.03; break;
+    case 'dig': roll = Math.sin(age * 30) * 0.2; bob = -0.06 + Math.sin(age * 30) * 0.04; pitch = -0.3; break;
+    case 'sit': sy = 0.78; wing = 0.55; feetOn = false; yaw = -Math.PI / 2 + Math.sin(age * 1.7) * 0.55; break;
+  }
+  v.yaw += angDiff(yaw, v.yaw) * k; v.root.rotation.y = v.yaw;
+  v.body.rotation.x = roll; v.body.rotation.z = pitch; v.body.position.y = bob;
+  v.body.scale.y += (sy - v.body.scale.y) * k;
+  v.wings[0].rotation.x = -wing; v.wings[1].rotation.x = wing;
+  v.feet[0].position.x = 0.02 + foot; v.feet[1].position.x = 0.02 - foot;
+  v.feet[0].visible = v.feet[1].visible = feetOn;
+  v.twig.visible = twig;
+}
+
+let vis = [];
+const mamaVis = makeDuck(MAMA); mamaVis.z = 0.25;
+const ring = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.07, 8, 36), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthTest: false }));
+ring.renderOrder = 10; ring.visible = false; scene.add(ring);
+
+// small puffs: sand, water drops, twig bits, sparkles
+const parts = [];
+const PM = { sand: mat(0xe6cb88), water: flat(0xd6f3fb), twig: mat(0x8a5a2b), spark: flat(0xffe27a) };
+function burst(kind, x, y, n, spread, up) {
+  for (let i = 0; i < n; i++) {
+    let p = parts.find(q => q.life <= 0);
+    if (!p) { if (parts.length > 140) return; p = { m: mesh(GEO.sph, PM[kind], 1, 1, 1, 0, 0, 0, scene, false), life: 0, vx: 0, vy: 0, vz: 0 }; parts.push(p); }
+    p.m.material = PM[kind]; p.m.visible = true;
+    p.m.scale.setScalar(0.07 + Math.random() * 0.07);
+    p.m.position.set(x + (Math.random() - 0.5) * 0.6, y, (Math.random() - 0.3) * 1.2);
+    p.vx = (Math.random() - 0.5) * spread; p.vy = up * (0.5 + Math.random() * 0.7); p.vz = (Math.random() - 0.4) * 1.5;
+    p.life = 0.45 + Math.random() * 0.4;
+  }
+}
+
+// ===================== camera =====================
+const view = { x: 20, y: 8, h: 40, tx: 20, ty: 8, th: 40 };
+let cw = 1, ch = 1, dockPx = 120, topPx = 56, follow = true;
+const TANH = Math.tan(14 * Math.PI / 180);
+const MIN_CELL_PX = 24;                                                    // never show ducklings smaller than this by default
+const hFull = () => Math.max(game.H + 2, (game.W + 6) / camera.aspect);    // the whole level in view
+function hPlay() {
+  const fit = hFull();
+  if (ch / fit >= MIN_CELL_PX) return fit;
+  return Math.max(11, Math.min(game.H + 2, ch / MIN_CELL_PX));
+}
+function clampView() {
+  const W = game.W, H = game.H;
+  view.th = Math.max(Math.min(8, H), Math.min(hFull(), view.th));
+  const vw = view.th * camera.aspect;
+  if (vw >= W + 5) view.tx = W / 2; else view.tx = Math.max(-3 + vw / 2, Math.min(W + 3 - vw / 2, view.tx));
+  const pad = dockPx * view.th / ch, top = topPx * view.th / ch;
+  const lo = -1 - pad + view.th / 2, hi = H + 1 + top - view.th / 2;
+  if (lo >= hi) view.ty = (lo + hi) / 2; else view.ty = Math.max(lo, Math.min(hi, view.ty));
+}
+function menuView() {   // overview of the level beside the menu card
+  const wide = cw > 900;
+  view.th = hFull() * (wide ? 1.6 : 1.15);
+  view.tx = game.W / 2 - (wide ? 0.165 * view.th * camera.aspect : 0);
+  view.ty = game.H / 2 - 1;
+}
+function playView() {
+  view.th = hPlay(); view.tx = game.L.nest.x + 6; view.ty = game.L.nest.y;
+  clampView();
+}
+function setFollow(on) {
+  follow = on;
+  const b = $('btn-follow'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+function resize() {
+  cw = canvas.clientWidth || 1; ch = canvas.clientHeight || 1;
+  renderer.setSize(cw, ch, false);
+  camera.aspect = cw / ch; camera.updateProjectionMatrix();
+  dockPx = Math.max(60, ch - $('dock').getBoundingClientRect().top + 8);
+  topPx = Math.max(40, $('top').getBoundingClientRect().bottom + 6);
+  document.documentElement.style.setProperty('--hint-top', Math.round(topPx + 2) + 'px');
+  if (mode === 'menu') menuView(); else clampView();
+}
+function applyCamera(dt) {
+  const k = Math.min(1, dt * 7);
+  view.x += (view.tx - view.x) * k; view.y += (view.ty - view.y) * k; view.h += (view.th - view.h) * k;
+  const dist = view.h / (2 * TANH);
+  camera.position.set(view.x, view.y + dist * 0.15, dist);
+  camera.lookAt(view.x, view.y, 0);
+}
+function followCamera() {
+  // aim at the middle of the group, but never let the leader leave the picture
+  const act = game.ducks.filter(d => d.state !== 'home' && d.state !== 'lost');
+  const vw = view.th * camera.aspect;
+  let fx, fy;
+  if (act.length) {
+    const xs = act.map(d => d.x).sort((a, b) => a - b), lead = xs[xs.length - 1];
+    fx = Math.max(xs[xs.length >> 1], lead - vw * 0.3);
+    let near = act[0]; for (const d of act) if (Math.abs(d.x - fx) < Math.abs(near.x - fx)) near = d;
+    fy = near.y;
+  } else if (game.spawned === 0) { fx = game.L.nest.x + 2; fy = game.L.nest.y; }
+  else { fx = game.mama.x; fy = game.mama.y; }
+  if (vw < game.W + 5) {
+    if (fx > view.tx + vw * 0.12) view.tx = fx - vw * 0.12; else if (fx < view.tx - vw * 0.2) view.tx = fx + vw * 0.2;
+  }
+  const pad = dockPx * view.th / ch, top = topPx * view.th / ch;
+  const lo = view.ty - view.th / 2 + pad + 1.2, hi = view.ty + view.th / 2 - top - 2.6;
+  if (fy < lo) view.ty -= lo - fy; else if (fy + 1 > hi) view.ty += fy + 1 - hi;
+  clampView();
+}
+const v3 = new THREE.Vector3();
+function toScreen(x, y, z) { v3.set(x, y, z).project(camera); return [(v3.x * 0.5 + 0.5) * cw, (-v3.y * 0.5 + 0.5) * ch]; }
+
+// ===================== game flow and HUD =====================
+let mode = 'menu';        // menu | play | over
+let paused = false, speed = 1, armed = null, acc = 0, seenGrid = -1, endTimer = 0, clock = 0;
+const STEP = 1 / 60;
+const SKILLS = ['build', 'dig', 'sit', 'flutter', 'dive', 'call'];
+const cap = w => w.charAt(0).toUpperCase() + w.slice(1);
+let tipTimer = 0;
+function setTip(text, warn) { const t = $('tip'); t.textContent = text; t.classList.toggle('warn', !!warn); tipTimer = warn ? 2.6 : 0; }
+const restTip = () => setTip(tr(armed ? 'tip' + cap(armed) : 'tipNone'));
+function arm(skill) {
+  if (skill && game.L.skills[skill] === 0) return;
+  armed = armed === skill ? null : skill;
+  for (const b of document.querySelectorAll('.skill')) b.classList.toggle('on', b.dataset.skill === armed);
+  restTip();
+}
+let hud = {};
+function syncHud() {
+  const set = (id, val) => { if (hud[id] !== val) { hud[id] = val; $(id).textContent = val; } };
+  set('st-home', game.saved); set('st-lost', game.lost); set('st-total', game.L.total); set('st-need', game.L.need);
+  set('lvl-label', tr('level') + ' ' + (cur + 1) + ' · ' + game.L.name[lang]);
+  for (const s of SKILLS) {
+    set('ct-' + s, game.skills[s]);
+    const e = game.skills[s] <= 0; if (hud['e' + s] !== e) { hud['e' + s] = e; $('sk-' + s).classList.toggle('empty', e); }
+  }
+}
+let hintAt = 0, hintTimer = 0, hintNow = null;
+function showHint(h) { hintNow = h; const el = $('hint'); el.textContent = h[lang]; el.classList.remove('off'); hintTimer = 9; }
+function clearDucks() { for (const v of vis) if (v) scene.remove(v.root); vis = []; }
+function syncMusic() { Sound.music(mode !== 'menu' && !paused && !document.hidden); }
+function setPaused(p) {
+  paused = p;
+  $('ico-pause').setAttribute('d', p ? 'M8 5v14l11-7z' : 'M7 5h4v14H7zM13 5h4v14h-4z');
+  const label = tr(p ? 'aResume' : 'aPause'); $('btn-pause').title = label; $('btn-pause').setAttribute('aria-label', label);
+  $('btn-pause').classList.toggle('on', p);
+  syncMusic();
+}
+function loadLevel(i) {
+  cur = Math.max(0, Math.min(LEVELS.length - 1, i));
+  game = new Game(makeLevel(LEVELS[cur]));
+  clearDucks(); acc = 0; hintAt = 0; hintTimer = 0; hintNow = null; endTimer = 0;
+  if (armed) arm(armed);
+  for (const s of SKILLS) $('sk-' + s).hidden = game.L.skills[s] === 0;
+  $('hint').classList.add('off');
+  for (const p of parts) { p.life = 0; p.m.visible = false; }
+  buildScenery(); rebuildTerrain(); seenGrid = game.gridVersion;
+  mamaVis.px = game.mama.x; mamaVis.py = game.mama.y;
+  syncHud();
+}
+function startLevel(i) {
+  Sound.unlock();
+  loadLevel(i);
+  $('menu').hidden = true; $('end').hidden = true; $('help').hidden = true;
+  mode = 'play'; document.body.classList.remove('in-menu'); setPaused(false); setFollow(true);
+  resize(); playView();
+}
+// one star for reaching the goal, three for bringing everyone home, two for getting at least halfway between
+function starsFor(lv, saved) {
+  if (saved < lv.need) return 0;
+  if (saved >= lv.total) return 3;
+  return saved >= Math.ceil((lv.need + lv.total) / 2) ? 2 : 1;
+}
+function paintStars(el, n) { const it = el.children; for (let k = 0; k < it.length; k++) it[k].classList.toggle('on', k < n); }
+function drawLevelList() {
+  const ol = $('levels'); ol.textContent = '';
+  let sum = 0;
+  LEVELS.forEach((lv, i) => {
+    const n = starsFor(lv, store.best[i] || 0); sum += n;
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.className = 'lv' + (n ? ' done' : ''); b.type = 'button';
+    b.title = lv.name[lang]; b.setAttribute('aria-label', tr('level') + ' ' + (i + 1) + ': ' + lv.name[lang] + ', ' + n + '/3');
+    const num = document.createElement('span'); num.className = 'num'; num.textContent = i + 1;
+    const st = document.createElement('span'); st.className = 'stars'; st.append(document.createElement('i'), document.createElement('i'), document.createElement('i'));
+    paintStars(st, n);
+    b.append(num, st);
+    b.addEventListener('click', () => startLevel(i));
+    li.appendChild(b); ol.appendChild(li);
+  });
+  $('star-sum').textContent = tr('starSum', { n: sum, m: LEVELS.length * 3 });
+}
+function showMenu() {
+  mode = 'menu'; document.body.classList.add('in-menu'); setPaused(false);
+  $('end').hidden = true; $('help').hidden = true; $('hint').classList.add('off');
+  drawLevelList(); $('menu').hidden = false;
+  resize();
+}
+function paintEnd() {
+  const L = game.L, last = cur === LEVELS.length - 1;
+  $('end-title').textContent = tr(game.won ? 'homeTitle' : 'failTitle');
+  paintStars($('end-stars'), starsFor(L, game.saved));
+  $('end-text').textContent = game.won
+    ? tr('wonText', { s: game.saved, t: L.total }) + (game.saved === L.total ? tr('allHome') : '') + (last ? tr('lastLevel') : '')
+    : tr('failText', { s: game.saved, t: L.total, n: L.need });
+  $('btn-next').hidden = !game.won || last;
+  $('btn-again').textContent = tr(game.won ? 'again' : 'retry');
+  $('btn-again').classList.toggle('plain', game.won && !last);
+}
+function showEnd() {
+  mode = 'over'; $('hint').classList.add('off');
+  const L = game.L;
+  if (game.won) {
+    if (game.saved > (store.best[cur] || 0)) { store.best[cur] = game.saved; saveStore(); }
+    setFollow(false); view.th = Math.min(view.th, hPlay()); view.tx = L.mamaX; view.ty = game.mama.y + 3; clampView();
+  }
+  paintEnd();
+  $('end').hidden = false;
+  Sound.play(game.won ? 'win' : 'fail');
+}
+function act(d) {
+  if (mode !== 'play') return;
+  if (d.state !== 'sit' && !armed) { setTip(tr('pickFirst'), true); Sound.play('nope'); return; }
+  const r = game.assign(armed || 'sit', d);
+  if (r.ok) { Sound.play(r.stood ? 'stand' : 'peep'); if (!r.stood) burst('spark', d.x, d.y + 1, 5, 2.5, 3); }
+  else {
+    Sound.play('nope');
+    if (r.why === 'none') setTip(tr('noneLeft', { s: tr(armed) }), true);
+    else if (r.why === 'state' && armed === 'dive') setTip(tr('whySwim'), true);
+    else setTip(tr('why' + cap(r.why)), true);
+  }
+}
+let quackTimer = 0;
+function callMama() {
+  if (mode !== 'play' || game.L.skills.call === 0) return;
+  const r = game.call();
+  if (!r.ok) { setTip(tr('noCalls'), true); Sound.play('nope'); return; }
+  quackTimer = 1.3; $('quack').classList.remove('off');
+}
+function setSoundIcon() {
+  $('snd-w1').style.display = store.sound >= 1 ? '' : 'none';
+  $('snd-w2').style.display = store.sound >= 2 ? '' : 'none';
+  $('snd-x').style.display = store.sound === 0 ? '' : 'none';
+  const label = tr('snd' + store.sound);
+  $('btn-sound').title = label; $('btn-sound').setAttribute('aria-label', label);
+}
+function cycleSpeed() { speed = speed === 1 ? 2 : speed === 2 ? 3 : 1; $('btn-speed').textContent = speed + '×'; }
+function applyLang() {
+  document.documentElement.lang = lang;
+  for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = tr(el.dataset.i18n);
+  for (const el of document.querySelectorAll('[data-i18n-html]')) el.innerHTML = tr(el.dataset.i18nHtml);
+  for (const [id, key] of [['btn-speed', 'aSpeed'], ['btn-restart', 'aRestart'], ['btn-follow', 'aFollow'], ['btn-levels', 'aLevels'], ['btn-help', 'aHelp'], ['btn-lang', 'aLang'], ['sit-marker', 'aSit']]) {
+    if (id === 'btn-speed') { $(id).title = tr(key); $(id).setAttribute('aria-label', tr(key)); continue; }
+    $(id).title = tr(key); $(id).setAttribute('aria-label', tr(key));
+  }
+  $('btn-lang').textContent = lang.toUpperCase();
+  setPaused(paused); setSoundIcon(); restTip(); hud = {}; syncHud(); drawLevelList();
+  if (hintNow && !$('hint').classList.contains('off')) $('hint').textContent = hintNow[lang];
+  if (mode === 'over') paintEnd();
+  if (signBoard) signBoard.material[4] = signMaterial();
+  if (renderer) resize();
+}
+
+for (const b of document.querySelectorAll('.skill')) {
+  b.addEventListener('click', () => { Sound.unlock(); if (b.dataset.skill === 'call') callMama(); else arm(b.dataset.skill); });
+}
+$('btn-next').addEventListener('click', () => startLevel(cur + 1));
+$('btn-again').addEventListener('click', () => startLevel(cur));
+$('btn-end-levels').addEventListener('click', showMenu);
+$('btn-levels').addEventListener('click', showMenu);
+$('btn-restart').addEventListener('click', () => startLevel(cur));
+$('btn-pause').addEventListener('click', () => { if (mode === 'play') setPaused(!paused); });
+$('btn-speed').addEventListener('click', cycleSpeed);
+$('btn-follow').addEventListener('click', () => setFollow(!follow));
+let sitTarget = null;
+$('sit-marker').addEventListener('click', () => { if (!sitTarget) return; setFollow(false); view.tx = sitTarget.x; view.ty = sitTarget.y + 2; clampView(); });
+$('btn-lang').addEventListener('click', () => { lang = lang === 'de' ? 'en' : 'de'; store.lang = lang; saveStore(); applyLang(); });
+$('btn-sound').addEventListener('click', () => {
+  store.sound = store.sound === 2 ? 1 : store.sound === 1 ? 0 : 2; saveStore(); setSoundIcon();
+  Sound.unlock(); Sound.refresh(); if (store.sound >= 1) Sound.play('peep');
+});
+let helpPaused = false;
+$('btn-help').addEventListener('click', () => {
+  helpPaused = mode === 'play' && !paused;
+  if (helpPaused) setPaused(true);
+  $('help').hidden = false;
+});
+$('btn-help-close').addEventListener('click', () => { $('help').hidden = true; if (helpPaused) setPaused(false); helpPaused = false; });
+document.addEventListener('visibilitychange', syncMusic);
+
+const keys = {};
+window.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  keys[k] = true;
+  if (mode === 'menu') return;
+  if (k === '1') arm('build'); else if (k === '2') arm('dig'); else if (k === '3') arm('sit'); else if (k === '4') arm('flutter'); else if (k === '5') arm('dive');
+  else if (k === '6') callMama();
+  else if (k === ' ') { e.preventDefault(); if (mode === 'play') setPaused(!paused); }
+  else if (k === 'f') cycleSpeed();
+  else if (k === 'c') setFollow(!follow);
+  else if (k === 'r') startLevel(cur);
+  else if (k === 'escape' && armed) arm(armed);
+});
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+// ---------- pointer: tap a duckling, drag to pan, wheel or pinch to zoom ----------
+const ptrs = new Map();
+let dragDist = 0, pinch0 = 0, pinchH = 0, hover = null, lastPtr = null;
+function usable(d) {
+  if (d.state === 'sit') return true;
+  if (!armed) return false;
+  if (armed === 'dive') return d.state === 'swim';
+  return d.state === 'walk' || (armed === 'flutter' && d.state === 'swim');
+}
+function pick(px, py, touch) {
+  let best = null, bd = 1e9;
+  const cell = ch / view.h, r = touch ? Math.max(36, cell * 1.4) : Math.max(30, cell * 1.1);
+  for (const d of game.ducks) {
+    if (d.state === 'home' || d.state === 'lost') continue;
+    const v = vis[d.id]; if (!v) continue;
+    const s = toScreen(v.root.position.x, v.root.position.y + 0.45, v.z);
+    let dist = Math.hypot(s[0] - px, s[1] - py);
+    if (dist >= r) continue;
+    if (!usable(d)) dist += r;          // in a crowd, prefer a duckling the armed skill can actually be given to
+    if (dist < bd) { bd = dist; best = d; }
+  }
+  return best;
+}
+canvas.addEventListener('pointerdown', e => {
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (ptrs.size === 1) dragDist = 0;
+  if (ptrs.size === 2) { const p = [...ptrs.values()]; pinch0 = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y); pinchH = view.th; dragDist = 99; }
+});
+canvas.addEventListener('pointermove', e => {
+  lastPtr = { x: e.clientX, y: e.clientY, mouse: e.pointerType === 'mouse' };
+  const p = ptrs.get(e.pointerId);
+  if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  p.x = e.clientX; p.y = e.clientY;
+  if (mode === 'menu') return;
+  if (ptrs.size === 2) {
+    const q = [...ptrs.values()], d = Math.hypot(q[0].x - q[1].x, q[0].y - q[1].y);
+    if (pinch0 > 0 && d > 0) { view.th = pinchH * pinch0 / d; clampView(); }
+    return;
+  }
+  dragDist += Math.abs(dx) + Math.abs(dy);
+  if (dragDist > 9) {
+    const s = view.h / ch;
+    view.tx -= dx * s; view.ty += dy * s; clampView();
+    view.x = view.tx; view.y = view.ty;
+    if (follow) setFollow(false);
+    canvas.classList.add('drag');
+  }
+});
+function endPtr(e) {
+  const had = ptrs.has(e.pointerId);
+  ptrs.delete(e.pointerId);
+  canvas.classList.remove('drag');
+  if (had && e.type === 'pointerup' && dragDist <= 9 && ptrs.size === 0) {
+    Sound.unlock();
+    const d = pick(e.clientX, e.clientY, e.pointerType !== 'mouse');
+    if (d) act(d);
+  }
+}
+canvas.addEventListener('pointerup', endPtr);
+canvas.addEventListener('pointercancel', endPtr);
+canvas.addEventListener('pointerleave', () => { lastPtr = null; });
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  if (mode === 'menu') return;
+  if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+    view.tx += (e.shiftKey ? e.deltaY : e.deltaX) * view.h / ch;
+    if (follow) setFollow(false);
+  } else {
+    const before = view.th, fx = e.clientX / cw - 0.5;
+    view.th *= Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.004);
+    view.th = Math.max(Math.min(8, game.H), Math.min(hFull(), view.th));
+    view.tx += fx * (before - view.th) * camera.aspect;
+  }
+  clampView();
+}, { passive: false });
+window.addEventListener('resize', resize);
+
+// ===================== frame =====================
+function frame(now) {
+  const dt = Math.min(0.1, (now - lastNow) / 1000); lastNow = now; clock += dt;
+  const running = mode === 'play' && !paused;
+  if (running) {
+    acc += dt * speed;
+    let n = 0;
+    while (acc >= STEP && n < 14 && !paused) { game.tick(STEP); acc -= STEP; n++; }
+    if (n === 14) acc = 0;
+  }
+
+  for (const ev of game.events) {
+    if (ev.type === 'splash') { burst('water', ev.x, ev.y, 9, 3.2, 4.5); Sound.play('splash'); }
+    else if (ev.type === 'dig') { burst('sand', ev.x, ev.y + 0.6, 8, 3.5, 4); Sound.play('dig'); }
+    else if (ev.type === 'slab') { burst('twig', ev.x, ev.y, 4, 2, 2.5); Sound.play('plank'); }
+    else if (ev.type === 'home') { burst('spark', ev.x, ev.y + 0.8, 10, 3, 4); Sound.play('home'); }
+    else if (ev.type === 'lost') Sound.play('lost');
+    else if (ev.type === 'hit') { burst('spark', ev.x, ev.y + 0.6, 12, 5, 5); Sound.play('lost'); }
+    else if (ev.type === 'caught') { burst('spark', ev.x, ev.y + 0.6, 8, 3, 4); Sound.play('yip'); }
+    else if (ev.type === 'crash') { burst('twig', ev.x, ev.y, 6, 5, 4); Sound.play('crash'); }
+    else if (ev.type === 'call') Sound.play('quack');
+  }
+  game.events.length = 0;
+  if (game.gridVersion !== seenGrid) { seenGrid = game.gridVersion; rebuildTerrain(); }
+
+  // ducklings
+  const kpos = Math.min(1, dt * 22 * (running ? speed : 1));
+  for (const d of game.ducks) {
+    let v = vis[d.id];
+    if (!v) { v = vis[d.id] = makeDuck(DUCKLING); v.px = d.x; v.py = d.y; v.z = ((d.id * 37) % 7 - 3) * 0.11; v.root.scale.setScalar(0.01); }
+    if (d.state === 'lost') { v.root.visible = false; continue; }
+    v.px += (d.x - v.px) * kpos; v.py += (d.y - v.py) * kpos;
+    if (d.state === 'home') v.z += (((d.id * 37) % 7 - 3) * 0.3 - v.z) * Math.min(1, dt * 2);
+    v.root.position.set(v.px, v.py, v.z);
+    v.root.scale.setScalar(Math.max(0.01, DUCKLING.scale * Math.min(1, d.age / 0.3)));
+    animate(v, d.state, d.dir, d.age + d.id * 0.37, running ? dt * speed : dt);
+    if (d.state === 'dig' && running && Math.random() < 0.25 * speed) burst('sand', d.x, d.y + 0.2, 1, 3, 3.5);
+    if (d.state === 'dive' && running && Math.random() < 0.2 * speed) burst('water', d.x, d.y + 0.7, 1, 0.6, 1.6);
+  }
+  // mama
+  const m = game.mama;
+  mamaVis.px += (m.x - mamaVis.px) * kpos; mamaVis.py += (m.y - mamaVis.py) * kpos;
+  const mState = m.mode === 'fly' ? 'fly' : m.mode === 'swim' ? 'swim' : (m.moving ? 'walk' : 'idle');
+  mamaVis.root.position.set(mamaVis.px, mamaVis.py - (m.mode === 'swim' ? 0.38 : 0), mamaVis.z);
+  animate(mamaVis, mState, m.moving || game.t < game.L.mamaStart ? 1 : -1, clock * (mState === 'walk' ? 0.75 : 1), dt);
+
+  // cars, foxes, currents
+  for (const c of carVis) {
+    const z = game.carZ(c.r);
+    c.car.visible = z !== null && z < 4.6;
+    if (z !== null) { c.car.position.z = z; c.car.scale.setScalar(z > 2.6 ? Math.max(0.05, 1 - (z - 2.6) / 2) : 1); }
+    c.lamp.material = flat(z !== null && z < 3 ? 0xff4b3a : 0x35d06a);
+    if (running && z !== null && c.lastZ !== null) {
+      if (c.lastZ < -15 && z >= -15) Sound.play('honk');
+      if (c.lastZ < -4 && z >= -4) Sound.play('vroom');
+    }
+    c.lastZ = z;
+  }
+  for (const fv of foxVis) {
+    const f = fv.f;
+    fv.fox.visible = !f.hidden;
+    fv.fox.position.set(f.x, f.y, 0.15);
+    fv.yaw += angDiff(f.dir > 0 ? -0.25 : Math.PI + 0.25, fv.yaw) * Math.min(1, dt * 12); fv.fox.rotation.y = fv.yaw;
+    const run = f.chase || f.scared > 0 ? 20 : 11, ph = clock * run;
+    fv.body.position.y = Math.abs(Math.sin(ph)) * 0.07; fv.tail.rotation.z = Math.sin(ph * 0.5) * 0.25;
+    fv.legs.forEach((l, k) => { l.rotation.z = Math.sin(ph + (k % 2 ? Math.PI : 0)) * 0.5; });
+  }
+  for (const fl of flowVis) fl.me.position.x = fl.x0 + ((((fl.base + clock * 1.6 * fl.dir) % fl.len) + fl.len) % fl.len);
+
+  // hover ring (mouse only)
+  hover = null;
+  if (mode === 'play' && lastPtr && lastPtr.mouse && ptrs.size === 0) hover = pick(lastPtr.x, lastPtr.y, false);
+  canvas.classList.toggle('aim', !!hover);
+  if (hover && vis[hover.id]) {
+    const v = vis[hover.id];
+    ring.visible = true; ring.position.set(v.px, v.py + 0.5, v.z + 0.7);
+    ring.scale.setScalar(1 + Math.sin(clock * 9) * 0.06);
+    ring.material.color.set(usable(hover) ? 0xffd23f : 0xffffff);
+  } else ring.visible = false;
+
+  // particles and clouds
+  const pd = running ? dt * speed : dt;
+  for (const p of parts) {
+    if (p.life <= 0) continue;
+    p.life -= pd; p.vy -= 13 * pd;
+    p.m.position.x += p.vx * pd; p.m.position.y += p.vy * pd; p.m.position.z += p.vz * pd;
+    if (p.life <= 0) p.m.visible = false;
+  }
+  for (const c of clouds) { c.position.x += c.userData.v * dt; if (c.position.x > 190) c.position.x = -90; }
+
+  // camera
+  const pan = (keys['arrowright'] || keys['d'] ? 1 : 0) - (keys['arrowleft'] || keys['a'] ? 1 : 0);
+  if (pan && mode !== 'menu') { view.tx += pan * view.h * 0.9 * dt; if (follow) setFollow(false); clampView(); }
+  if (follow && mode === 'play' && ptrs.size === 0) followCamera();
+  applyCamera(dt);
+
+  // a sitting duckling that is out of the picture gets a button at the edge of the screen
+  sitTarget = null;
+  if (mode === 'play') for (const d of game.ducks) {
+    if (d.state !== 'sit') continue;
+    const sx = toScreen(d.x, d.y + 0.5, 0)[0];
+    if (sx < 0 || sx > cw) { sitTarget = d; $('sit-marker').classList.toggle('r', sx > cw); break; }
+  }
+  $('sit-marker').hidden = !sitTarget;
+
+  // HUD
+  syncHud();
+  if (tipTimer > 0) { tipTimer -= dt; if (tipTimer <= 0) restTip(); }
+  if (mode === 'play') {
+    const hints = game.L.hints;
+    if (hintAt < hints.length && hints[hintAt].when(game)) showHint(hints[hintAt++]);
+    if (hintTimer > 0 && running) { hintTimer -= dt; if (hintTimer <= 0) $('hint').classList.add('off'); }
+    if (game.over) { endTimer += dt; if (endTimer > 1.4) showEnd(); }
+  }
+  const q = $('quack');
+  if (quackTimer > 0) {
+    quackTimer -= dt;
+    const s = toScreen(mamaVis.px + 0.9, mamaVis.py + 2.4, 0.3);
+    q.style.transform = 'translate(' + Math.round(Math.max(8, Math.min(cw - 110, s[0]))) + 'px,' + Math.round(Math.max(8, s[1] - 34)) + 'px)';
+    if (quackTimer <= 0) q.classList.add('off');
+  }
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+if (window.__PB_DEBUG) window.__pb = { get game() { return game; }, get view() { return view; }, get mode() { return mode; }, get cur() { return cur; }, act, arm, callMama, toScreen, startLevel, vis: () => vis, store, setLang: l => { lang = l; applyLang(); }, get lang() { return lang; }, get follow() { return follow; }, get paused() { return paused; }, pause: setPaused, get insets() { return { dockPx, topPx, cw, ch }; } };
+
+// open on the first level that is not solved yet, shown as a preview behind the menu
+let firstOpen = LEVELS.findIndex((lv, i) => (store.best[i] || 0) < lv.need);
+if (firstOpen < 0) firstOpen = 0;
+loadLevel(firstOpen);
+document.body.classList.add('in-menu');
+applyLang();
+resize();
+view.x = view.tx; view.y = view.ty; view.h = view.th;
+let lastNow = performance.now();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
