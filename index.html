@@ -44,6 +44,8 @@ button:focus-visible{outline:3px solid var(--beak);outline-offset:2px}
 .chip{background:var(--ink-soft);color:var(--paper);padding:6px 12px;border-radius:999px;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .chip b{font:700 15px/1 var(--display);color:var(--duck)}
 .chip.goal b{color:var(--paper)}
+.chip.time b{color:var(--paper)}
+.chip.time.low b{color:#ff9a8a}
 .controls{display:flex;gap:6px}
 .ctl{min-width:38px;height:38px;padding:0 9px;border:var(--edge);border-radius:12px;background:var(--paper);box-shadow:2px 2px 0 var(--ink);font:700 15px/1 var(--display);display:grid;place-items:center}
 .ctl:active{transform:translate(2px,2px);box-shadow:none}
@@ -63,6 +65,7 @@ button:focus-visible{outline:3px solid var(--beak);outline-offset:2px}
       <span class="chip"><b id="st-home">0</b> <span data-i18n="of">of</span> <span id="st-total">6</span> <span data-i18n="homeWord">home</span></span>
       <span class="chip goal"><span data-i18n="need">need</span> <b id="st-need">5</b></span>
       <span class="chip"><b id="st-lost">0</b> <span data-i18n="lost">lost</span></span>
+      <span class="chip time" id="chip-time"><b id="st-time">0:00</b></span>
     </div>
     <div class="controls">
       <button class="ctl" id="btn-pause" title="Pause (Space)" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><path id="ico-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
@@ -169,6 +172,7 @@ button:focus-visible{outline:3px solid var(--beak);outline-offset:2px}
     <li data-i18n="how4"></li>
     <li data-i18n="how5"></li>
     <li data-i18n="how6"></li>
+    <li data-i18n="how7"></li>
   </ol>
   <dl class="legend">
     <dt data-i18n="build"></dt><dd data-i18n="lgBuild"></dd>
@@ -289,7 +293,9 @@ function makeLevel(def) {
     total: def.total, need: def.need,
     skills: Object.assign({ build: 0, dig: 0, sit: 0, flutter: 0, dive: 0, call: 0 }, def.skills),
     hints: def.hints || [],
-    mamaStart: 0.8, spawnStart: 2.0, spawnEvery: def.every || 1.3
+    mamaStart: 0.8, spawnStart: 2.0, spawnEvery: def.every || 1.3,
+    // seconds until the level ends on its own, so that a duckling that can never arrive does not block the ending
+    limit: def.time || Math.ceil((60 + def.total * (def.every || 1.3) + W * 1.5) / 30) * 30
   };
 }
 
@@ -307,7 +313,7 @@ class Game {
     this.horses = L.horses.map(h => ({ x: h.x, y: h.y, x0: h.x0, x1: h.x1, dir: 1, stop: 0, timer: 0, riders: 0 }));
     this.nextSpawn = L.spawnStart;
     this.gridVersion = 0; this.twigCount = 0;
-    this.over = false; this.won = false;
+    this.over = false; this.won = false; this.timeUp = false;
     this.events = [];
   }
 
@@ -423,6 +429,7 @@ class Game {
     if (!this.over && this.spawned === L.total && this.ducks.every(d => !this.active(d))) {
       this.over = true; this.won = this.saved >= L.need;
     }
+    if (!this.over && this.t >= L.limit) { this.over = true; this.timeUp = true; this.won = this.saved >= L.need; }
   }
 
   // Chain levels: a walking duckling is "in the row" if Mama, or a duckling that is already in the row, is close ahead.
@@ -760,7 +767,7 @@ class Game {
 //   =  twig step                N  the nest: ducklings hatch here and walk to the right       F  a fox den
 //   D  a dog kennel (the dog turns ducklings around)              H  a horse (it carries ducklings to the end of its paddock)
 // A column with nothing in it at all is a storm drain. Whatever falls in is gone.
-// total = ducklings, need = how many must get home, every = seconds between ducklings,
+// total = ducklings, need = how many must get home, every = seconds between ducklings, time = time limit in seconds (optional),
 // chain = the ducklings follow Mama in a row and she waits for them.
 const LEVELS = [
   {
@@ -921,7 +928,7 @@ const LEVELS = [
   {
     name: { en: "Downstream", de: "Flussabwärts" },
     total: 8, need: 7, every: 1.3,
-    skills: { build: 2 },
+    skills: { build: 2, sit: 1, flutter: 1 },
     hints: [
       { when: g => g.ducks.length > 0, en: "First the step. You know what to do.", de: "Zuerst die Stufe. Du weisst, was zu tun ist." },
       { when: g => g.ducks.some(d => d.state === 'swim'), en: "The river has a current. It carries ducklings along, and they cannot swim against it.", de: "Der Fluss hat eine Strömung. Sie trägt die Küken mit, dagegen anschwimmen können sie nicht." }
@@ -1060,7 +1067,7 @@ const LEVELS = [
   {
     name: { en: "Wrong Way River", de: "Falsche Richtung" },
     total: 8, need: 7, every: 0.9,
-    skills: { build: 2, sit: 2 },
+    skills: { build: 2, dig: 1, sit: 2, flutter: 1 },
     hints: [
       { when: g => g.ducks.length > 0, en: "The river under the hole runs past the pond and over the edge. Nobody should fall in.", de: "Der Fluss unter dem Loch fliesst am Teich vorbei und über die Kante. Niemand sollte hineinfallen." }
     ],
@@ -1088,7 +1095,7 @@ const LEVELS = [
   {
     name: { en: "Mama Waits", de: "Mama wartet" },
     total: 8, need: 6, every: 1.3, chain: true,
-    skills: { build: 2, sit: 1 },
+    skills: { build: 2, sit: 1, flutter: 1 },
     hints: [
       { when: g => g.ducks.length > 0, en: "Mama flies over the drain. The first duckling in the row would walk straight in after her.", de: "Mama fliegt über den Gully. Das vorderste Küken würde ihr einfach hinterherlaufen." },
       { when: g => g.ducks.some(d => d.x > 10), en: "Give the first duckling Build right at the edge. Pausing helps you aim.", de: "Lass das vorderste Küken direkt an der Kante bauen. Mit Pause zielt es sich leichter." }
@@ -1115,7 +1122,7 @@ const LEVELS = [
   {
     name: { en: "Under the Street", de: "Unter der Strasse" },
     total: 8, need: 7, every: 1.3,
-    skills: { dig: 2, sit: 1 },
+    skills: { dig: 2, sit: 1, dive: 2 },
     hints: [
       { when: g => g.ducks.length > 0, en: "A road again, and no twigs. Look what runs underneath it.", de: "Wieder eine Strasse, und keine Zweige. Schau, was darunter fliesst." }
     ],
@@ -1145,7 +1152,7 @@ const LEVELS = [
   {
     name: { en: "Rock Gate", de: "Felsentor" },
     total: 6, need: 5, every: 1.5,
-    skills: { dive: 7 },
+    skills: { sit: 1, flutter: 2, dive: 7 },
     hints: [
       { when: g => g.ducks.some(d => d.state === 'swim'), en: "The current presses the ducklings against the rock. Dive takes them under it.", de: "Die Strömung drückt die Küken an den Fels. Tauchen bringt sie darunter durch." }
     ],
@@ -1173,7 +1180,7 @@ const LEVELS = [
   {
     name: { en: "The Dip", de: "Die Senke" },
     total: 8, need: 6, every: 1.3,
-    skills: { build: 2, sit: 2 },
+    skills: { build: 2, dig: 1, sit: 2, flutter: 1 },
     hints: [
       { when: g => g.ducks.length > 0, en: "The fox lives in the dip, and Mama cannot call this time. Go over its head.", de: "Der Fuchs wohnt in der Senke, und Mama kann diesmal nicht rufen. Geh über seinen Kopf hinweg." }
     ],
@@ -1199,7 +1206,7 @@ const LEVELS = [
   {
     name: { en: "Twin Drains", de: "Zwei Gullys" },
     total: 10, need: 8, every: 1.3,
-    skills: { build: 3, sit: 2 },
+    skills: { build: 3, dig: 1, sit: 2, flutter: 2 },
     hints: [
       { when: g => g.ducks.length > 0, en: "Two drains. The duckling that built the first bridge is first at the second one.", de: "Zwei Gullys. Das Küken, das die erste Brücke gebaut hat, ist auch am zweiten zuerst." }
     ],
@@ -1225,7 +1232,7 @@ const LEVELS = [
   {
     name: { en: "Row Across the Road", de: "In Reihe über die Strasse" },
     total: 8, need: 6, every: 1.3, chain: true,
-    skills: { build: 2, sit: 1 },
+    skills: { build: 2, sit: 1, flutter: 1 },
     hints: [
       { when: g => g.ducks.length > 0, en: "Mama crosses the road without looking. The row would follow her under the wheels.", de: "Mama überquert die Strasse, ohne zu schauen. Die Reihe würde ihr unter die Räder folgen." }
     ],
@@ -1251,7 +1258,7 @@ const LEVELS = [
   {
     name: { en: "Stay Close", de: "Dicht bei Mama" },
     total: 8, need: 6, every: 1.3, chain: true,
-    skills: { build: 2, call: 3 },
+    skills: { build: 2, sit: 1, flutter: 1, call: 3 },
     hints: [
       { when: g => g.ducks.length > 0, en: "Ducklings in Mama's row are safe from the fox. The row breaks at the step.", de: "Küken in Mamas Reihe sind vor dem Fuchs sicher. An der Stufe reisst die Reihe." },
       { when: g => g.mama.waiting && g.ducks.length > 2, en: "Build quickly, and let Mama Call to keep the fox in its den meanwhile.", de: "Bau schnell, und lass Mama rufen, damit der Fuchs so lange im Bau bleibt." }
@@ -1278,7 +1285,7 @@ const LEVELS = [
   {
     name: { en: "Up and Under", de: "Rauf und drunter" },
     total: 6, need: 5, every: 1.4,
-    skills: { build: 2, dig: 2, dive: 7 },
+    skills: { build: 2, dig: 2, sit: 1, flutter: 2, dive: 7 },
     hints: [
       { when: g => g.ducks.length > 0, en: "Up the step, down through the sand, under the rock.", de: "Die Stufe hinauf, durch den Sand hinunter, unter dem Fels durch." }
     ],
@@ -1454,7 +1461,7 @@ const LEVELS = [
   {
     name: { en: "Fox on the Paddock", de: "Fuchs auf der Koppel" },
     total: 6, need: 5, every: 1.3,
-    skills: { call: 3 },
+    skills: { sit: 1, flutter: 2, call: 3 },
     hints: [
       { when: g => g.ducks.length > 0, en: "A fox prowls the paddock. It cannot reach a duckling on horseback, only those on foot.", de: "Auf der Koppel schleicht ein Fuchs. Küken auf dem Pferd erwischt er nicht, nur die zu Fuss." }
     ],
@@ -1482,7 +1489,7 @@ const LEVELS = [
   {
     name: { en: "Guard Rail", de: "Der Aufpasser" },
     total: 6, need: 5, every: 1.3,
-    skills: { build: 2, sit: 1 },
+    skills: { build: 2, dig: 1, sit: 1, flutter: 2 },
     hints: [
       { when: g => g.ducks.length > 0, en: "The dog keeps everyone off the road. A bridge that starts before its ground goes over the dog and over the cars.", de: "Der Hund hält alle von der Strasse fern. Eine Brücke, die vor seinem Revier beginnt, führt über den Hund und über die Autos." }
     ],
@@ -1514,7 +1521,7 @@ const LEVELS = [
   {
     name: { en: "Whoa!", de: "Brrr!" },
     total: 8, need: 6, every: 1.3,
-    skills: { build: 2, sit: 1 },
+    skills: { build: 2, dig: 1, sit: 1, flutter: 2 },
     hints: [
       { when: g => g.ducks.length > 0, en: "Not every ride ends well. This horse throws its riders straight into the drain.", de: "Nicht jeder Ritt endet gut. Dieses Pferd wirft seine Reiter geradewegs in den Gully." }
     ],
@@ -1548,7 +1555,7 @@ const LEVELS = [
   {
     name: { en: "Kennel Time", de: "Ab in die Hütte" },
     total: 6, need: 5, every: 1.3,
-    skills: { call: 2, build: 1, sit: 1 },
+    skills: { build: 1, sit: 1, flutter: 2, call: 2 },
     hints: [
       { when: g => g.ducks.length > 0, en: "First past the dog, then over the drain. Behind the dog nobody can run back to the nest.", de: "Erst am Hund vorbei, dann über den Gully. Hinter dem Hund kann niemand zum Nest zurücklaufen." }
     ],
@@ -1576,7 +1583,7 @@ const LEVELS = [
   {
     name: { en: "Horse and River", de: "Ross und Fluss" },
     total: 6, need: 5, every: 1.4,
-    skills: { dive: 7 },
+    skills: { sit: 1, flutter: 2, dive: 7 },
     hints: [
       { when: g => g.ducks.length > 0, en: "The horse throws everyone over the wall and into the river. The rest is up to you.", de: "Das Pferd wirft alle über die Mauer in den Fluss. Der Rest ist deine Sache." }
     ],
@@ -1608,7 +1615,7 @@ const LEVELS = [
   {
     name: { en: "Stay in Line", de: "Schön in der Reihe" },
     total: 8, need: 6, every: 1.3, chain: true,
-    skills: { call: 2 },
+    skills: { sit: 1, flutter: 2, call: 2 },
     hints: [
       { when: g => g.ducks.length > 0, en: "Mama walks right past the dog. Her row does not. And behind the dog a fox is waiting for stragglers.", de: "Mama läuft einfach am Hund vorbei. Ihre Reihe nicht. Und hinter dem Hund wartet ein Fuchs auf Nachzügler." }
     ],
@@ -1634,7 +1641,7 @@ const LEVELS = [
   {
     name: { en: "Two Dogs", de: "Zwei Hunde" },
     total: 6, need: 5, every: 1.3,
-    skills: { call: 2, flutter: 2 },
+    skills: { build: 1, sit: 1, flutter: 2, call: 2 },
     hints: [
       { when: g => g.ducks.length > 0, en: "One call sends both dogs home, but only for a few seconds. Wait until everyone is close to the next kennel.", de: "Ein Ruf schickt beide Hunde heim, aber nur für ein paar Sekunden. Warte, bis alle nah an der nächsten Hütte sind." }
     ],
@@ -1660,7 +1667,7 @@ const LEVELS = [
   {
     name: { en: "Two Horses", de: "Zwei Rösser" },
     total: 8, need: 7, every: 1.3,
-    skills: { call: 3 },
+    skills: { sit: 1, flutter: 2, call: 3 },
     hints: [
       { when: g => g.ducks.length > 0, en: "The first horse lifts everyone up to the meadow. Up there a fox is waiting for whoever is on foot.", de: "Das erste Pferd hebt alle auf die Wiese hinauf. Dort oben wartet ein Fuchs auf alle, die zu Fuss sind." }
     ],
@@ -1694,7 +1701,7 @@ const LEVELS = [
   {
     name: { en: "Sand and Saddle", de: "Sand und Sattel" },
     total: 6, need: 5, every: 1.3,
-    skills: { dig: 2 },
+    skills: { build: 1, dig: 2, sit: 1, flutter: 2 },
     hints: [
       { when: g => g.ducks.length > 0, en: "The boulder blocks the way on top. Listen: hooves, down in the tunnel.", de: "Oben versperrt der Felsen den Weg. Hör mal: Hufe, unten im Tunnel." }
     ],
@@ -1728,7 +1735,7 @@ const LEVELS = [
   {
     name: { en: "Road Rider", de: "Strassenreiter" },
     total: 6, need: 5, every: 1.3,
-    skills: { call: 3 },
+    skills: { sit: 1, flutter: 2, call: 3 },
     hints: [
       { when: g => g.ducks.length > 0, en: "The horse throws its riders over the road. On the other side a dog sends them straight back.", de: "Das Pferd wirft seine Reiter über die Strasse. Drüben schickt ein Hund sie gleich wieder zurück." }
     ],
@@ -1758,7 +1765,7 @@ const LEVELS = [
   {
     name: { en: "Under the Dog", de: "Unterm Hund durch" },
     total: 8, need: 7, every: 1.3,
-    skills: { dig: 1 },
+    skills: { dig: 1, sit: 1, dive: 2 },
     hints: [
       { when: g => g.ducks.length > 0, en: "No calls, no twigs, no hops. But the ground is soft just before the dog.", de: "Kein Rufen, keine Zweige, kein Hüpfen. Aber kurz vor dem Hund ist der Boden weich." }
     ],
@@ -1788,7 +1795,7 @@ const LEVELS = [
   {
     name: { en: "Rapids", de: "Stromschnellen" },
     total: 5, need: 4, every: 1.8,
-    skills: { flutter: 6 },
+    skills: { sit: 1, flutter: 6, dive: 2 },
     hints: [
       { when: g => g.ducks.length > 0, en: "The river ends in a waterfall. Whoever goes over it is gone.", de: "Der Fluss endet in einem Wasserfall. Wer hinunterstürzt, ist weg." },
       { when: g => g.ducks.some(d => d.state === 'swim'), en: "Flutter works from the water too. Tap each duckling shortly before the edge.", de: "Flattern geht auch aus dem Wasser. Tippe jedes Küken kurz vor der Kante an." }
@@ -1817,7 +1824,7 @@ const LEVELS = [
   {
     name: { en: "High Horse", de: "Hoch zu Ross" },
     total: 6, need: 5, every: 1.3,
-    skills: { build: 1 },
+    skills: { build: 1, sit: 1, flutter: 2 },
     hints: [
       { when: g => g.ducks.length > 0, en: "The horse lifts everyone up the cliff. Up there one more step is in the way.", de: "Das Pferd hebt alle die Klippe hinauf. Oben ist noch eine Stufe im Weg." }
     ],
@@ -1851,7 +1858,7 @@ const LEVELS = [
   {
     name: { en: "Dig, Dive, Ride", de: "Graben, tauchen, reiten" },
     total: 6, need: 5, every: 1.4,
-    skills: { dig: 2, dive: 7 },
+    skills: { dig: 2, sit: 1, flutter: 2, dive: 7 },
     hints: [
       { when: g => g.ducks.length > 0, en: "Down through the sand, under the rock, and the horse on the shore does the rest.", de: "Durch den Sand hinunter, unter dem Fels durch, und den Rest erledigt das Pferd am Ufer." }
     ],
@@ -1885,7 +1892,7 @@ const LEVELS = [
   {
     name: { en: "Friend and Foe", de: "Freund und Feind" },
     total: 7, need: 5, every: 1.3,
-    skills: { call: 3, flutter: 2 },
+    skills: { build: 1, sit: 1, flutter: 2, call: 3 },
     hints: [
       { when: g => g.ducks.length > 0, en: "A call chases the fox away and sends the dog home. Both come back. Who waits in front of the dog walks back to the fox.", de: "Ein Ruf verjagt den Fuchs und schickt den Hund heim. Beide kommen wieder. Wer vor dem Hund wartet, läuft zurück zum Fuchs." }
     ],
@@ -1988,6 +1995,7 @@ const T = {
     lgFlutter: 'One hop over a step or a small gap.', lgDive: 'A swimming duckling goes under an obstacle.', lgCall: 'Mama quacks. Every duckling turns toward her, the fox runs for its den and the dog trots to its kennel.',
     gotIt: 'Got it', next: 'Next level', again: 'Play again', retry: 'Try again', levels: 'Levels',
     homeTitle: 'Home!', failTitle: 'So close', wonText: '{s} of {t} ducklings are paddling around Mama.', allHome: ' Nobody left behind.', lastLevel: ' That was the last level for now.',
+    how7: "Every level has a time limit. When it runs out, the level ends and everyone who is home counts.", timeUp: "Time is up.",
     failText: 'Only {s} of {t} made it to the pond. Mama needs at least {n}.',
     quack: 'Quack!', sign: 'HOME', nogl: 'The 3D view could not start. This game needs WebGL and the Three.js library, and one of them did not load in this browser.',
     aPause: 'Pause (Space)', aResume: 'Resume (Space)', aSpeed: 'Game speed (F)', aRestart: 'Restart level (R)', aFollow: 'Camera follows the group (C)', aLevels: 'All levels', aHelp: 'How to play',
@@ -2015,6 +2023,7 @@ const T = {
     lgFlutter: 'Ein Hüpfer über eine Stufe oder kleine Lücke.', lgDive: 'Ein schwimmendes Küken taucht unter einem Hindernis durch.', lgCall: 'Mama quakt. Alle Küken drehen sich zu ihr, der Fuchs flieht in seinen Bau und der Hund trottet in seine Hütte.',
     gotIt: 'Alles klar', next: 'Nächstes Level', again: 'Nochmal spielen', retry: 'Nochmal versuchen', levels: 'Level',
     homeTitle: 'Daheim!', failTitle: 'Knapp daneben', wonText: '{s} von {t} Küken paddeln um Mama herum.', allHome: ' Niemand blieb zurück.', lastLevel: ' Das war vorerst das letzte Level.',
+    how7: "Jedes Level hat ein Zeitlimit. Läuft es ab, endet das Level, und alle, die daheim sind, zählen.", timeUp: "Die Zeit ist um.",
     failText: 'Nur {s} von {t} haben es zum Teich geschafft. Mama braucht mindestens {n}.',
     quack: 'Quak!', sign: 'DAHEIM', nogl: 'Die 3D-Ansicht konnte nicht starten. Das Spiel braucht WebGL und die Bibliothek Three.js, und eines davon wurde in diesem Browser nicht geladen.',
     aPause: 'Pause (Leertaste)', aResume: 'Weiter (Leertaste)', aSpeed: 'Tempo (F)', aRestart: 'Level neu starten (R)', aFollow: 'Kamera folgt der Gruppe (C)', aLevels: 'Alle Level', aHelp: 'So geht es',
@@ -2073,6 +2082,7 @@ const T = {
     wonText: "{s} canetons sur {t} barbotent autour de Maman.",
     allHome: " Personne n'est resté en arrière.",
     lastLevel: " C'était le dernier niveau pour l'instant.",
+    how7: "Chaque niveau a une limite de temps. Quand elle est écoulée, le niveau se termine et tous ceux qui sont arrivés comptent.", timeUp: "Le temps est écoulé.",
     failText: "Seulement {s} sur {t} ont atteint l'étang. Maman en veut au moins {n}.",
     quack: "Coin !",
     sign: "MAISON",
@@ -2143,6 +2153,7 @@ const T = {
     wonText: "{s} anatroccoli su {t} sguazzano intorno a Mamma.",
     allHome: " Nessuno è rimasto indietro.",
     lastLevel: " Per ora questo era l'ultimo livello.",
+    how7: "Ogni livello ha un limite di tempo. Quando scade, il livello finisce e conta chi è già a casa.", timeUp: "Il tempo è scaduto.",
     failText: "Solo {s} su {t} sono arrivati allo stagno. Mamma ne vuole almeno {n}.",
     quack: "Qua!",
     sign: "CASA",
@@ -2213,6 +2224,7 @@ const T = {
     wonText: "{s} de {t} patitos chapotean alrededor de Mamá.",
     allHome: " Nadie se quedó atrás.",
     lastLevel: " Por ahora este era el último nivel.",
+    how7: "Cada nivel tiene un límite de tiempo. Cuando se acaba, el nivel termina y cuentan todos los que están en casa.", timeUp: "Se acabó el tiempo.",
     failText: "Solo {s} de {t} llegaron al estanque. Mamá necesita al menos {n}.",
     quack: "¡Cuac!",
     sign: "CASA",
@@ -2252,6 +2264,7 @@ const T = {
     lgFlutter: 'กระโดดหนึ่งครั้ง ข้ามขั้นหรือช่องเล็ก ๆ', lgDive: 'ลูกเป็ดที่ว่ายน้ำจะดำลอดใต้สิ่งกีดขวาง', lgCall: 'แม่เป็ดร้องก้าบ ลูกเป็ดทุกตัวหันมาหาแม่ หมาจิ้งจอกหนีเข้ารัง และหมาเดินกลับเข้าบ้านของมัน',
     gotIt: 'เข้าใจแล้ว', next: 'ด่านต่อไป', again: 'เล่นอีกครั้ง', retry: 'ลองใหม่', levels: 'ด่าน',
     homeTitle: 'ถึงบ้านแล้ว!', failTitle: 'เกือบแล้ว', wonText: 'ลูกเป็ด {s} จาก {t} ตัวว่ายน้ำอยู่รอบแม่เป็ด', allHome: ' ไม่มีใครถูกทิ้งไว้เลย', lastLevel: ' นี่คือด่านสุดท้ายในตอนนี้',
+    how7: "ทุกด่านมีเวลาจำกัด เมื่อหมดเวลา ด่านจะจบ และนับลูกเป็ดทุกตัวที่ถึงบ้านแล้ว", timeUp: "หมดเวลาแล้ว",
     failText: 'มีแค่ {s} จาก {t} ตัวที่ไปถึงสระน้ำ แม่เป็ดต้องการอย่างน้อย {n} ตัว',
     quack: 'ก้าบ!', sign: 'บ้าน', nogl: 'ภาพ 3 มิติเริ่มทำงานไม่ได้ เกมนี้ต้องใช้ WebGL และไลบรารี Three.js และมีอย่างใดอย่างหนึ่งโหลดไม่ได้ในเบราว์เซอร์นี้',
     aPause: 'หยุดชั่วคราว (Space)', aResume: 'เล่นต่อ (Space)', aSpeed: 'ความเร็วเกม (F)', aRestart: 'เริ่มด่านใหม่ (R)', aFollow: 'กล้องตามฝูงลูกเป็ด (C)', aLevels: 'ด่านทั้งหมด', aHelp: 'วิธีเล่น',
@@ -3059,6 +3072,9 @@ let hud = {};
 function syncHud() {
   const set = (id, val) => { if (hud[id] !== val) { hud[id] = val; $(id).textContent = val; } };
   set('st-home', game.saved); set('st-lost', game.lost); set('st-total', game.L.total); set('st-need', game.L.need);
+  const left = Math.max(0, Math.ceil(game.L.limit - game.t));
+  set('st-time', Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'));
+  const low = left <= 20; if (hud.low !== low) { hud.low = low; $('chip-time').classList.toggle('low', low); }
   set('lvl-label', tr('level') + ' ' + (cur + 1) + ' · ' + loc(game.L.name));
   for (const s of SKILLS) {
     set('ct-' + s, game.skills[s]);
@@ -3129,9 +3145,9 @@ function paintEnd() {
   const L = game.L, last = cur === LEVELS.length - 1;
   $('end-title').textContent = tr(game.won ? 'homeTitle' : 'failTitle');
   paintStars($('end-stars'), starsFor(L, game.saved));
-  $('end-text').textContent = game.won
+  $('end-text').textContent = (game.timeUp ? tr('timeUp') + ' ' : '') + (game.won
     ? tr('wonText', { s: game.saved, t: L.total }) + (game.saved === L.total ? tr('allHome') : '') + (last ? tr('lastLevel') : '')
-    : tr('failText', { s: game.saved, t: L.total, n: L.need });
+    : tr('failText', { s: game.saved, t: L.total, n: L.need }));
   $('btn-next').hidden = !game.won || last;
   $('btn-again').textContent = tr(game.won ? 'again' : 'retry');
   $('btn-again').classList.toggle('plain', game.won && !last);
