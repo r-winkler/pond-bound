@@ -127,8 +127,8 @@ button:focus-visible{outline:3px solid var(--beak);outline-offset:2px}
 .title{margin:0 0 2px;font:900 clamp(52px,11vw,76px)/.86 var(--display);color:var(--duck);-webkit-text-stroke:2.5px var(--ink);text-shadow:4px 4px 0 var(--ink);transform:rotate(-4deg);transform-origin:left bottom;letter-spacing:-.01em;text-wrap:balance}
 .title.small{font-size:clamp(40px,9vw,56px)}
 .lede{margin:0;font-size:16px}
-.levels{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
-.lv{width:100%;display:grid;justify-items:center;gap:3px;border:var(--edge);border-radius:13px;background:#fff;box-shadow:2px 2px 0 var(--ink);padding:7px 2px 6px}
+.levels{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,1fr);gap:7px}
+.lv{width:100%;display:grid;justify-items:center;gap:3px;border:var(--edge);border-radius:13px;background:#fff;box-shadow:2px 2px 0 var(--ink);padding:5px 2px 5px}
 .lv:active{transform:translate(2px,2px);box-shadow:none}
 .lv .num{font:900 19px/1 var(--display);padding-top:3px}
 .lv.done{background:#fff1bd}
@@ -167,6 +167,8 @@ button:focus-visible{outline:3px solid var(--beak);outline-offset:2px}
     <li data-i18n="how2"></li>
     <li data-i18n="how3"></li>
     <li data-i18n="how4"></li>
+    <li data-i18n="how5"></li>
+    <li data-i18n="how6"></li>
   </ol>
   <dl class="legend">
     <dt data-i18n="build"></dt><dd data-i18n="lgBuild"></dd>
@@ -214,13 +216,15 @@ const MAMA_SPEED = 2.6, MAMA_CHAIN_SPEED = 2.0, MAMA_ASC = 10, MAMA_DESC = 8;
 const LINK = 3.0, GAP = 1.2;                   // chain: how far a duckling can be from the one ahead, and how close it walks up
 const CAR_PERIOD = 5, CAR_SPEED = 10, CAR_Z0 = -27, CAR_HALF = 1.6;
 const FOX_SPEED = 1.7, FOX_CHASE = 2.7, FOX_SCARE = 7, FOX_REACH = 0.8;
+const DOG_SPEED = 1.8, DOG_RUN = 3.2, DOG_REST = 6, DOG_REACH = 0.9, DOG_GUARD = 4, DOG_EDGE = 1.3;   // a dog turns ducklings around and keeps foxes away
+const HORSE_SPEED = 2.4, HORSE_HALF = 1.7, HORSE_BACK = 2, HORSE_REACH = 1.3, HORSE_DROP = 0.4;   // a horse carries ducklings to the end of its paddock
 
 // Turns a level from levels.js (a text map plus a few numbers) into a playable grid.
 function makeLevel(def) {
   const rows = def.map, H = rows.length, W = rows[0].length;
   const cells = new Uint8Array(W * H), flow = new Int8Array(W * H), goal = new Uint8Array(W * H);
   let nest = null, gx0 = W, gx1 = -1;
-  const dens = [];
+  const dens = [], kennels = [], stalls = [];
   for (let r = 0; r < H; r++) {
     if (rows[r].length !== W) throw new Error('Level "' + def.name.en + '": row ' + (r + 1) + ' has a different length');
     const y = H - 1 - r;
@@ -235,6 +239,8 @@ function makeLevel(def) {
       else if (c === '%') { t = WATER; goal[y * W + x] = 1; gx0 = Math.min(gx0, x); gx1 = Math.max(gx1, x); }
       else if (c === 'N') nest = { x: x + 0.5, y };
       else if (c === 'F') dens.push({ cx: x, y });
+      else if (c === 'D') kennels.push({ cx: x, y });
+      else if (c === 'H') stalls.push({ cx: x, y });
       cells[y * W + x] = t;
     }
   }
@@ -258,8 +264,25 @@ function makeLevel(def) {
     while (x1 - d.cx < 6 && flatAt(x1 + 1)) x1++;
     return { x: d.cx + 0.5, y: d.y, x0, x1 };
   });
+  // a dog herds on the flat ground around its kennel, like a fox; a horse walks a longer paddock and needs headroom
+  const dogs = kennels.map(d => {
+    const flatAt = c => hard(c, d.y - 1) && !hard(c, d.y) && !hard(c, d.y + 1);
+    let x0 = d.cx, x1 = d.cx;
+    while (d.cx - x0 < 6 && flatAt(x0 - 1)) x0--;
+    while (x1 - d.cx < 6 && flatAt(x1 + 1)) x1++;
+    if (x1 - x0 < 3) throw new Error('Level "' + def.name.en + '": the ground around a kennel (D) is too short');
+    return { x: Math.max(x0 + DOG_EDGE, Math.min(x1 + 1 - DOG_EDGE, d.cx + 0.5)), y: d.y, x0, x1 };
+  });
+  const horses = stalls.map(d => {
+    const flatAt = c => hard(c, d.y - 1) && !hard(c, d.y) && !hard(c, d.y + 1) && !hard(c, d.y + 2);
+    let x0 = d.cx, x1 = d.cx;
+    while (d.cx - x0 < 12 && flatAt(x0 - 1)) x0--;
+    while (x1 - d.cx < 12 && flatAt(x1 + 1)) x1++;
+    if (x1 - x0 < 5) throw new Error('Level "' + def.name.en + '": the paddock of a horse (H) is too short');
+    return { x: Math.max(x0 + HORSE_HALF, Math.min(x1 + 1 - HORSE_HALF, d.cx + 0.5)), y: d.y, x0, x1 };
+  });
   return {
-    W, H, cells, flow, goal, gx0, gx1, roads, foxes,
+    W, H, cells, flow, goal, gx0, gx1, roads, foxes, dogs, horses,
     name: def.name, chain: !!def.chain,
     nest, spawn: { x: nest.x + 1.1, y: nest.y },
     mamaX: (gx0 + gx1 + 1) / 2,
@@ -280,6 +303,8 @@ class Game {
     this.skills = Object.assign({}, L.skills);
     this.mama = { x: L.nest.x + 2.2, y: L.nest.y, dir: 1, mode: 'walk', moving: false, waiting: false };
     this.foxes = L.foxes.map(f => ({ x: f.x, y: f.y, x0: f.x0, x1: f.x1, den: f.x, dir: 1, scared: 0, rest: 0, hidden: false, chase: false }));
+    this.dogs = L.dogs.map(k => ({ x: k.x, y: k.y, x0: k.x0, x1: k.x1, kennel: k.x, dir: 1, rest: 0, home: false, herd: false }));
+    this.horses = L.horses.map(h => ({ x: h.x, y: h.y, x0: h.x0, x1: h.x1, dir: 1, stop: 0, timer: 0, riders: 0 }));
     this.nextSpawn = L.spawnStart;
     this.gridVersion = 0; this.twigCount = 0;
     this.over = false; this.won = false;
@@ -348,7 +373,7 @@ class Game {
     return { ok: true };
   }
 
-  // Mama calls: every duckling on its feet (or paddling) turns toward her, and any fox runs for its den.
+  // Mama calls: every duckling on its feet (or paddling) turns toward her, any fox runs for its den and any dog trots to its kennel.
   call() {
     if (!(this.skills.call > 0)) return { ok: false, why: 'none' };
     this.skills.call--;
@@ -358,6 +383,7 @@ class Game {
       }
     }
     for (const f of this.foxes) f.scared = FOX_SCARE;
+    for (const k of this.dogs) k.rest = DOG_REST;
     this.emit('call', this.mama.x, this.mama.y);
     return { ok: true };
   }
@@ -372,7 +398,7 @@ class Game {
       this.ducks.push({
         id: this.spawned, x: L.spawn.x, y: L.spawn.y, dir: 1, state: 'walk',
         vy: 0, uy: 0, timer: 0, slabs: 0, swimRow: 0, digB: 0, homeX: 0, age: 0,
-        att: false, link: null, wait: false, diveRow: 0, diveDist: 0, under: false
+        att: false, link: null, wait: false, diveRow: 0, diveDist: 0, under: false, horse: null, slot: 0
       });
       this.spawned++; this.nextSpawn += L.spawnEvery;
     }
@@ -391,6 +417,8 @@ class Game {
       }
     }
     if (L.roads.length) this.tickRoads();
+    if (this.dogs.length) this.tickDogs(dt);
+    if (this.horses.length) this.tickHorses(dt);
     if (this.foxes.length) this.tickFoxes(dt);
     if (!this.over && this.spawned === L.total && this.ducks.every(d => !this.active(d))) {
       this.over = true; this.won = this.saved >= L.need;
@@ -432,6 +460,15 @@ class Game {
       }
       // in a chain level nobody pushes past a duckling that is busy building or digging
       if (chain && (s.state === 'build' || s.state === 'dig') && Math.abs(s.y - d.y) <= 1.2 && ahead > 0 && dx < 1.3) { d.wait = true; return; }
+    }
+    // a dog on duty lets nobody past: the duckling turns around in front of it
+    for (const k of this.dogs) {
+      if (k.rest > 0) continue;
+      const ahead = (k.x - d.x) * d.dir;
+      if (Math.abs(k.y - d.y) < 1 && ahead > 0 && ahead < DOG_REACH) {
+        if (chain && d.att) d.wait = true; else { d.dir = -d.dir; this.emit('woof', k.x, k.y); }
+        return;
+      }
     }
     const fy = Math.round(d.y);
     const nx = d.x + d.dir * WALK * dt;
@@ -581,12 +618,74 @@ class Game {
     }
   }
 
+  // ---------- dogs ----------
+  // A dog paces up and down in front of its kennel, a little slower than a duckling walks, so it never overtakes one:
+  // whoever is on one side of it stays on that side. It never hurts anyone.
+  tickDogs(dt) {
+    for (const k of this.dogs) {
+      if (k.rest > 0) {
+        k.rest -= dt; k.herd = false;
+        const dx = k.kennel - k.x;
+        if (Math.abs(dx) > 0.1) { k.dir = dx > 0 ? 1 : -1; k.x += k.dir * Math.min(Math.abs(dx), DOG_RUN * dt); k.home = false; }
+        else k.home = true;
+        continue;
+      }
+      k.home = false; k.herd = false;
+      for (const d of this.ducks) {
+        if (d.state !== 'walk' || Math.abs(d.y - k.y) >= 1) continue;
+        const ahead = (d.x - k.x) * k.dir;
+        if (Math.abs(ahead) < 2.2) k.herd = true;
+        if (d.wait && ahead > 0 && ahead < DOG_REACH) k.dir = -k.dir;   // it does not push through a row that stands and waits
+      }
+      k.x += k.dir * DOG_SPEED * dt;
+      if (k.x < k.x0 + DOG_EDGE) { k.x = k.x0 + DOG_EDGE; k.dir = 1; }
+      if (k.x > k.x1 + 1 - DOG_EDGE) { k.x = k.x1 + 1 - DOG_EDGE; k.dir = -1; }
+    }
+  }
+
+  // ---------- horses ----------
+  // A horse walks its paddock from end to end. A duckling that walks into it climbs on and rides
+  // to the end it was heading for. There it hops off the horse's back, high and far.
+  tickHorses(dt) {
+    for (const h of this.horses) {
+      const lo = h.x0 + HORSE_HALF, hi = h.x1 + 1 - HORSE_HALF;
+      let drop = false;
+      if (h.stop) {
+        h.timer -= dt;
+        if (h.timer <= 0) drop = true;
+      } else {
+        h.x += h.dir * HORSE_SPEED * dt;
+        if (h.x <= lo) { h.x = lo; h.stop = -1; h.timer = 0.15; }
+        else if (h.x >= hi) { h.x = hi; h.stop = 1; h.timer = 0.15; }
+      }
+      let n = 0, off = null;
+      for (const d of this.ducks) {
+        if (d.state === 'walk' && Math.abs(d.x - h.x) < HORSE_REACH && Math.abs(d.y - h.y) < 0.5) {
+          d.state = 'ride'; d.horse = h; d.slot = h.riders % 4; this.emit('mount', d.x, d.y);
+        }
+        if (d.state !== 'ride' || d.horse !== h) continue;
+        n++;
+        d.x = h.x - 0.55 + d.slot * 0.35; d.y = h.y + HORSE_BACK;
+        if (drop && d.dir === h.stop && (!off || d.id < off.id)) off = d;
+      }
+      h.riders = n;
+      if (drop) {
+        if (off) {
+          off.state = 'flutter'; off.uy = FL_UP; off.horse = null; off.x = h.x + off.dir * (HORSE_HALF - HW - 0.05);
+          h.riders--; h.timer = HORSE_DROP;
+          this.emit('hop', off.x, off.y);
+        } else { h.dir = -h.stop; h.stop = 0; }
+      }
+    }
+  }
+
   // ---------- foxes ----------
   tickFoxes(dt) {
     const m = this.mama, chain = this.L.chain;
     const prey = d => (d.state === 'walk' || d.state === 'sit' || d.state === 'build' || d.state === 'dig') && !(chain && d.att);
     for (const f of this.foxes) {
       if (Math.abs(m.x - f.x) < 3.5 && Math.abs(m.y - f.y) < 2.2) f.scared = Math.max(f.scared, 1.2);   // no fox comes near Mama
+      for (const k of this.dogs) if (Math.abs(k.x - f.x) < DOG_GUARD && Math.abs(k.y - f.y) < 2.2) f.scared = Math.max(f.scared, 1.2);   // nor near a dog
       if (f.scared > 0 || f.rest > 0) {
         f.scared -= dt; f.rest -= dt; f.chase = false;
         const dx = f.den - f.x;
@@ -659,6 +758,7 @@ class Game {
 //   .  air      #  earth      :  sand (ducklings can dig it)      R  rock        _  road (cars cross it)
 //   ~  water    >  <  water with a current to the right or left   %  water of the home pond, the goal
 //   =  twig step                N  the nest: ducklings hatch here and walk to the right       F  a fox den
+//   D  a dog kennel (the dog turns ducklings around)              H  a horse (it carries ducklings to the end of its paddock)
 // A column with nothing in it at all is a storm drain. Whatever falls in is gone.
 // total = ducklings, need = how many must get home, every = seconds between ducklings,
 // chain = the ducklings follow Mama in a row and she waits for them.
@@ -1238,6 +1338,611 @@ const LEVELS = [
       '####################################################################################################',
       '####################################################################################################'
     ]
+  },
+  {
+    name: { en: "Good Dog", de: "Braver Hund" },
+    total: 6, need: 5, every: 1.3,
+    skills: { call: 3 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "A dog lives ahead. It never hurts anyone, but it lets no duckling past. They turn around in front of it.", de: "Vorne wohnt ein Hund. Er tut niemandem etwas, lässt aber kein Küken vorbei. Vor ihm drehen sie um." },
+      { when: g => g.spawned === g.L.total, en: "Everyone has hatched. Call sends the dog to its kennel for a few seconds.", de: "Alle sind geschlüpft. Rufen schickt den Hund für ein paar Sekunden in seine Hütte." }
+    ],
+    map: [
+      '..............................................',
+      '..............................................',
+      '..............................................',
+      '..............................................',
+      '##............................................',
+      '##............................................',
+      '##............................................',
+      '##........................................####',
+      '##........................................####',
+      '##..N.........D...........................####',
+      '##############################............####',
+      '##############################%%%%%%%%%%%%####',
+      '##############################%%%%%%%%%%%%####',
+      '##############################################',
+      '##############################################',
+      '##############################################'
+    ]
+  },
+  {
+    name: { en: "Leapfrog", de: "Bockspringen" },
+    total: 5, need: 4, every: 2.2,
+    skills: { flutter: 7 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "Mama cannot call this time. But a dog is not very tall.", de: "Diesmal kann Mama nicht rufen. Aber ein Hund ist nicht besonders hoch." },
+      { when: g => g.ducks.some(d => d.x > 11), en: "Pick Flutter, then tap a duckling just before it reaches the dog.", de: "Wähle Flattern und tippe ein Küken an, kurz bevor es beim Hund ist." }
+    ],
+    map: [
+      '..................................................',
+      '..................................................',
+      '..................................................',
+      '..................................................',
+      '##................................................',
+      '##................................................',
+      '##................................................',
+      '##............................................####',
+      '##............................................####',
+      '##..N...............D.........................####',
+      '##################################............####',
+      '##################################%%%%%%%%%%%%####',
+      '##################################%%%%%%%%%%%%####',
+      '##################################################',
+      '##################################################',
+      '##################################################'
+    ]
+  },
+  {
+    name: { en: "Dog in the Dip", de: "Hund in der Senke" },
+    total: 6, need: 5, every: 1.3,
+    skills: { build: 1, flutter: 2 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "Mama cannot call this time. The dog stays down in its dip.", de: "Diesmal kann Mama nicht rufen. Der Hund bleibt unten in seiner Senke." },
+      { when: g => g.ducks.some(d => d.x > 12), en: "Build before the dip starts. The twigs carry everyone over the dog's head.", de: "Bau, bevor die Senke beginnt. Die Zweige tragen alle über den Kopf des Hundes." }
+    ],
+    map: [
+      '..................................................',
+      '..................................................',
+      '..................................................',
+      '..................................................',
+      '##................................................',
+      '##................................................',
+      '##................................................',
+      '##............................................####',
+      '##............................................####',
+      '##..N.........................................####',
+      '##################...D...#########............####',
+      '##################################%%%%%%%%%%%%####',
+      '##################################%%%%%%%%%%%%####',
+      '##################################################',
+      '##################################################',
+      '##################################################'
+    ]
+  },
+  {
+    name: { en: "Giddy-up", de: "Hü hott" },
+    total: 6, need: 5, every: 1.3,
+    skills: { build: 1 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "A horse walks up there. First everyone has to get up the step.", de: "Dort oben läuft ein Pferd. Zuerst müssen alle die Stufe hinauf." },
+      { when: g => g.ducks.some(d => d.state === 'ride'), en: "A duckling that walks into the horse climbs on. It rides to the end of the paddock and hops off its back, high and far.", de: "Ein Küken, das zum Pferd läuft, steigt auf. Es reitet bis ans Ende der Koppel und hüpft vom Rücken, hoch und weit." }
+    ],
+    map: [
+      '................................................',
+      '................................................',
+      '................................................',
+      '................................................',
+      '................................................',
+      '................................................',
+      '##..............................................',
+      '##..............................................',
+      '##...........................##.................',
+      '##...........................##.................',
+      '##...........................##.................',
+      '##......................H....##.............####',
+      '##..........###################.............####',
+      '##..N.......###################.............####',
+      '###############################.............####',
+      '###############################%%%%%%%%%%%%%####',
+      '###############################%%%%%%%%%%%%%####',
+      '################################################',
+      '################################################',
+      '################################################'
+    ]
+  },
+  {
+    name: { en: "Fox on the Paddock", de: "Fuchs auf der Koppel" },
+    total: 6, need: 5, every: 1.3,
+    skills: { call: 3 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "A fox prowls the paddock. It cannot reach a duckling on horseback, only those on foot.", de: "Auf der Koppel schleicht ein Fuchs. Küken auf dem Pferd erwischt er nicht, nur die zu Fuss." }
+    ],
+    map: [
+      '......................................................',
+      '......................................................',
+      '......................................................',
+      '......................................................',
+      '......................................................',
+      '##....................................................',
+      '##....................................................',
+      '##.......#............................................',
+      '##.......#...............##...........................',
+      '##.......#...............##.......................####',
+      '##.......................##.......................####',
+      '##..N............HF......##.......................####',
+      '######################################............####',
+      '######################################%%%%%%%%%%%%####',
+      '######################################%%%%%%%%%%%%####',
+      '######################################################',
+      '######################################################',
+      '######################################################'
+    ]
+  },
+  {
+    name: { en: "Guard Rail", de: "Der Aufpasser" },
+    total: 6, need: 5, every: 1.3,
+    skills: { build: 2, sit: 1 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "The dog keeps everyone off the road. A bridge that starts before its ground goes over the dog and over the cars.", de: "Der Hund hält alle von der Strasse fern. Eine Brücke, die vor seinem Revier beginnt, führt über den Hund und über die Autos." }
+    ],
+    map: [
+      '....................................................',
+      '....................................................',
+      '....................................................',
+      '....................................................',
+      '....................................................',
+      '....................................................',
+      '....................................................',
+      '....................................................',
+      '....................................................',
+      '....................................................',
+      '##..................................................',
+      '##..................................................',
+      '##..................................................',
+      '##..............................................####',
+      '##..............................................####',
+      '##..N.............D.............................####',
+      '##########################____######............####',
+      '####################################%%%%%%%%%%%%####',
+      '####################################%%%%%%%%%%%%####',
+      '####################################################',
+      '####################################################',
+      '####################################################'
+    ]
+  },
+  {
+    name: { en: "Whoa!", de: "Brrr!" },
+    total: 8, need: 6, every: 1.3,
+    skills: { build: 2, sit: 1 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "Not every ride ends well. This horse throws its riders straight into the drain.", de: "Nicht jeder Ritt endet gut. Dieses Pferd wirft seine Reiter geradewegs in den Gully." }
+    ],
+    map: [
+      '........................................................',
+      '........................................................',
+      '........................................................',
+      '........................................................',
+      '........................................................',
+      '........................................................',
+      '........................................................',
+      '........................................................',
+      '........................................................',
+      '##......................................................',
+      '##......................................................',
+      '##......................................................',
+      '##......................................................',
+      '##......................................................',
+      '##..N...................................................',
+      '############........................................####',
+      '############........................................####',
+      '############.....H..................................####',
+      '######################......############............####',
+      '######################......############%%%%%%%%%%%%####',
+      '######################......############%%%%%%%%%%%%####',
+      '######################......############################',
+      '######################......############################',
+      '######################......############################'
+    ]
+  },
+  {
+    name: { en: "Kennel Time", de: "Ab in die Hütte" },
+    total: 6, need: 5, every: 1.3,
+    skills: { call: 2, build: 1, sit: 1 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "First past the dog, then over the drain. Behind the dog nobody can run back to the nest.", de: "Erst am Hund vorbei, dann über den Gully. Hinter dem Hund kann niemand zum Nest zurücklaufen." }
+    ],
+    map: [
+      '......................................................',
+      '......................................................',
+      '......................................................',
+      '......................................................',
+      '......................................................',
+      '......................................................',
+      '##....................................................',
+      '##....................................................',
+      '##....................................................',
+      '##................................................####',
+      '##................................................####',
+      '##..N........D....................................####',
+      '##########################....########............####',
+      '##########################....########%%%%%%%%%%%%####',
+      '##########################....########%%%%%%%%%%%%####',
+      '##########################....########################',
+      '##########################....########################',
+      '##########################....########################'
+    ]
+  },
+  {
+    name: { en: "Horse and River", de: "Ross und Fluss" },
+    total: 6, need: 5, every: 1.4,
+    skills: { dive: 7 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "The horse throws everyone over the wall and into the river. The rest is up to you.", de: "Das Pferd wirft alle über die Mauer in den Fluss. Der Rest ist deine Sache." }
+    ],
+    map: [
+      '................................................................',
+      '................................................................',
+      '................................................................',
+      '................................................................',
+      '................................................................',
+      '##..............................................................',
+      '##..............................................................',
+      '##..............................................................',
+      '##..............................................................',
+      '##..............................................................',
+      '##..N...............##..........RRR.............................',
+      '########............##..........RRR.........................####',
+      '########............##..........RRR.........................####',
+      '########......H.....##..........RRR.........................####',
+      '######################..........RRR.........................####',
+      '######################..........RRR.........................####',
+      '######################>>>>>>>>>>RRR>>>>>%%%%%%%%%%%%%%%%%%%%####',
+      '######################>>>>>>>>>>>>>>>>>>%%%%%%%%%%%%%%%%%%%%####',
+      '######################>>>>>>>>>>>>>>>>>>%%%%%%%%%%%%%%%%%%%%####',
+      '################################################################',
+      '################################################################',
+      '################################################################'
+    ]
+  },
+  {
+    name: { en: "Stay in Line", de: "Schön in der Reihe" },
+    total: 8, need: 6, every: 1.3, chain: true,
+    skills: { call: 2 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "Mama walks right past the dog. Her row does not. And behind the dog a fox is waiting for stragglers.", de: "Mama läuft einfach am Hund vorbei. Ihre Reihe nicht. Und hinter dem Hund wartet ein Fuchs auf Nachzügler." }
+    ],
+    map: [
+      '..........................................................',
+      '..........................................................',
+      '..........................................................',
+      '..........................................................',
+      '##........................................................',
+      '##........................................................',
+      '##........................................................',
+      '##....................................................####',
+      '##....................................................####',
+      '##..N.........D...............F.......................####',
+      '##########################################............####',
+      '##########################################%%%%%%%%%%%%####',
+      '##########################################%%%%%%%%%%%%####',
+      '##########################################################',
+      '##########################################################',
+      '##########################################################'
+    ]
+  },
+  {
+    name: { en: "Two Dogs", de: "Zwei Hunde" },
+    total: 6, need: 5, every: 1.3,
+    skills: { call: 2, flutter: 2 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "One call sends both dogs home, but only for a few seconds. Wait until everyone is close to the next kennel.", de: "Ein Ruf schickt beide Hunde heim, aber nur für ein paar Sekunden. Warte, bis alle nah an der nächsten Hütte sind." }
+    ],
+    map: [
+      '..........................................................',
+      '..........................................................',
+      '..........................................................',
+      '..........................................................',
+      '##........................................................',
+      '##........................................................',
+      '##........................................................',
+      '##....................................................####',
+      '##....................................................####',
+      '##..N........D.............D..........................####',
+      '##########################################............####',
+      '##########################################%%%%%%%%%%%%####',
+      '##########################################%%%%%%%%%%%%####',
+      '##########################################################',
+      '##########################################################',
+      '##########################################################'
+    ]
+  },
+  {
+    name: { en: "Two Horses", de: "Zwei Rösser" },
+    total: 8, need: 7, every: 1.3,
+    skills: { call: 3 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "The first horse lifts everyone up to the meadow. Up there a fox is waiting for whoever is on foot.", de: "Das erste Pferd hebt alle auf die Wiese hinauf. Dort oben wartet ein Fuchs auf alle, die zu Fuss sind." }
+    ],
+    map: [
+      '................................................................',
+      '................................................................',
+      '................................................................',
+      '................................................................',
+      '................................................................',
+      '................................................................',
+      '................................................................',
+      '................................................................',
+      '................................................................',
+      '................................................................',
+      '##..............................................................',
+      '##...................................##.........................',
+      '##...................................##.........................',
+      '##...................................##.........................',
+      '##.........................F..H......##.........................',
+      '##..N................##################.........................',
+      '#########............##################.....................####',
+      '#########............##################.....................####',
+      '#########.....H......##################.....................####',
+      '##############################################..............####',
+      '##############################################%%%%%%%%%%%%%%####',
+      '##############################################%%%%%%%%%%%%%%####',
+      '################################################################',
+      '################################################################'
+    ]
+  },
+  {
+    name: { en: "Sand and Saddle", de: "Sand und Sattel" },
+    total: 6, need: 5, every: 1.3,
+    skills: { dig: 2 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "The boulder blocks the way on top. Listen: hooves, down in the tunnel.", de: "Oben versperrt der Felsen den Weg. Hör mal: Hufe, unten im Tunnel." }
+    ],
+    map: [
+      '............................................................',
+      '............................................................',
+      '............................................................',
+      '............................................................',
+      '....................RRR.....................................',
+      '....................RRR.....................................',
+      '##..................RRR.....................................',
+      '##..................RRR.....................................',
+      '##..................RRR.....................................',
+      '##..................RRR.....................................',
+      '##..................RRR.....................................',
+      '##..N...............RRR.....................................',
+      '###########::::::::####.....................................',
+      '###########::::::::####.....................................',
+      '##########..................................................',
+      '##########........................##........................',
+      '##########........................##....................####',
+      '##########........................##....................####',
+      '##########.................H......##....................####',
+      '############################################............####',
+      '############################################%%%%%%%%%%%%####',
+      '############################################%%%%%%%%%%%%####',
+      '############################################################',
+      '############################################################'
+    ]
+  },
+  {
+    name: { en: "Road Rider", de: "Strassenreiter" },
+    total: 6, need: 5, every: 1.3,
+    skills: { call: 3 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "The horse throws its riders over the road. On the other side a dog sends them straight back.", de: "Das Pferd wirft seine Reiter über die Strasse. Drüben schickt ein Hund sie gleich wieder zurück." }
+    ],
+    map: [
+      '..............................................................',
+      '..............................................................',
+      '..............................................................',
+      '..............................................................',
+      '##............................................................',
+      '##............................................................',
+      '##............................................................',
+      '##............................................................',
+      '##............................................................',
+      '##..N.........................................................',
+      '########..................................................####',
+      '########..................................................####',
+      '########......H...............D...........................####',
+      '####################...#######################............####',
+      '####################___#######################%%%%%%%%%%%%####',
+      '##############################################%%%%%%%%%%%%####',
+      '##############################################################',
+      '##############################################################',
+      '##############################################################',
+      '##############################################################'
+    ]
+  },
+  {
+    name: { en: "Under the Dog", de: "Unterm Hund durch" },
+    total: 8, need: 7, every: 1.3,
+    skills: { dig: 1 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "No calls, no twigs, no hops. But the ground is soft just before the dog.", de: "Kein Rufen, keine Zweige, kein Hüpfen. Aber kurz vor dem Hund ist der Boden weich." }
+    ],
+    map: [
+      '........................................................',
+      '........................................................',
+      '........................................................',
+      '........................................................',
+      '##......................................................',
+      '##......................................................',
+      '##......................................................',
+      '##..................................................####',
+      '##..................................................####',
+      '##..N.................D.............................####',
+      '########:::::#########################..............####',
+      '########:::::#########################..............####',
+      '########............................................####',
+      '########............................................####',
+      '########>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>%%%%%%%%%%%%%%####',
+      '########>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>%%%%%%%%%%%%%%####',
+      '########################################################',
+      '########################################################',
+      '########################################################',
+      '########################################################'
+    ]
+  },
+  {
+    name: { en: "Rapids", de: "Stromschnellen" },
+    total: 5, need: 4, every: 1.8,
+    skills: { flutter: 6 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "The river ends in a waterfall. Whoever goes over it is gone.", de: "Der Fluss endet in einem Wasserfall. Wer hinunterstürzt, ist weg." },
+      { when: g => g.ducks.some(d => d.state === 'swim'), en: "Flutter works from the water too. Tap each duckling shortly before the edge.", de: "Flattern geht auch aus dem Wasser. Tippe jedes Küken kurz vor der Kante an." }
+    ],
+    map: [
+      '......................................................',
+      '......................................................',
+      '......................................................',
+      '......................................................',
+      '##....................................................',
+      '##....................................................',
+      '##....................................................',
+      '##....................................................',
+      '##....................................................',
+      '##..N.................................................',
+      '##############....................................####',
+      '##############....................................####',
+      '##############>>>>>>>>>>>>>>>>....................####',
+      '##############>>>>>>>>>>>>>>>>..######............####',
+      '##############################..######%%%%%%%%%%%%####',
+      '##############################..######%%%%%%%%%%%%####',
+      '##############################..######################',
+      '##############################..######################'
+    ]
+  },
+  {
+    name: { en: "High Horse", de: "Hoch zu Ross" },
+    total: 6, need: 5, every: 1.3,
+    skills: { build: 1 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "The horse lifts everyone up the cliff. Up there one more step is in the way.", de: "Das Pferd hebt alle die Klippe hinauf. Oben ist noch eine Stufe im Weg." }
+    ],
+    map: [
+      '............................................................',
+      '............................................................',
+      '............................................................',
+      '............................................................',
+      '............................................................',
+      '............................................................',
+      '............................................................',
+      '............................................................',
+      '............................................................',
+      '............................................................',
+      '##..........................................................',
+      '##..........................................................',
+      '##.............................##########...................',
+      '##.............................##########...................',
+      '##...................####################...................',
+      '##..N................####################...................',
+      '#########............####################...............####',
+      '#########............####################...............####',
+      '#########.....H......####################...............####',
+      '#########################################...............####',
+      '#########################################%%%%%%%%%%%%%%%####',
+      '#########################################%%%%%%%%%%%%%%%####',
+      '############################################################',
+      '############################################################'
+    ]
+  },
+  {
+    name: { en: "Dig, Dive, Ride", de: "Graben, tauchen, reiten" },
+    total: 6, need: 5, every: 1.4,
+    skills: { dig: 2, dive: 7 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "Down through the sand, under the rock, and the horse on the shore does the rest.", de: "Durch den Sand hinunter, unter dem Fels durch, und den Rest erledigt das Pferd am Ufer." }
+    ],
+    map: [
+      '......................................................................',
+      '......................................................................',
+      '......................................................................',
+      '......................................................................',
+      '.................RRR..................................................',
+      '.................RRR..................................................',
+      '##...............RRR..................................................',
+      '##...............RRR..................................................',
+      '##...............RRR..................................................',
+      '##...............RRR..................................................',
+      '##...............RRR..................................................',
+      '##..N............RRR....RRR...........................................',
+      '##########::::::####....RRR...........................................',
+      '##########::::::####....RRR...................##......................',
+      '########................RRR...................##..................####',
+      '########................RRR...................##..................####',
+      '########................RRR.............H.....##..................####',
+      '########>>>>>>>>>>>>>>>>RRR>>>>>>>################................####',
+      '########>>>>>>>>>>>>>>>>>>>>>>>>>>################%%%%%%%%%%%%%%%%####',
+      '##################################################%%%%%%%%%%%%%%%%####',
+      '######################################################################',
+      '######################################################################',
+      '######################################################################',
+      '######################################################################'
+    ]
+  },
+  {
+    name: { en: "Friend and Foe", de: "Freund und Feind" },
+    total: 7, need: 5, every: 1.3,
+    skills: { call: 3, flutter: 2 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "A call chases the fox away and sends the dog home. Both come back. Who waits in front of the dog walks back to the fox.", de: "Ein Ruf verjagt den Fuchs und schickt den Hund heim. Beide kommen wieder. Wer vor dem Hund wartet, läuft zurück zum Fuchs." }
+    ],
+    map: [
+      '..............................................................',
+      '..............................................................',
+      '..............................................................',
+      '..............................................................',
+      '##............................................................',
+      '##............................................................',
+      '##............................................................',
+      '##........................................................####',
+      '##........................................................####',
+      '##..N.......F..............D..............................####',
+      '##############################################............####',
+      '##############################################%%%%%%%%%%%%####',
+      '##############################################%%%%%%%%%%%%####',
+      '##############################################################',
+      '##############################################################',
+      '##############################################################'
+    ]
+  },
+  {
+    name: { en: "The Whole Farm", de: "Der ganze Hof" },
+    total: 8, need: 5, every: 1.3,
+    skills: { build: 2, dig: 2, sit: 1, flutter: 2, dive: 9, call: 3 },
+    hints: [
+      { when: g => g.ducks.length > 0, en: "A dog, a step, a horse, a fox, a boulder and a river. Take them one at a time.", de: "Ein Hund, eine Stufe, ein Pferd, ein Fuchs, ein Felsen und ein Fluss. Eins nach dem anderen." }
+    ],
+    map: [
+      '........................................................................................................................',
+      '........................................................................................................................',
+      '........................................................................................................................',
+      '........................................................................................................................',
+      '........................................................................................................................',
+      '........................................................................................................................',
+      '........................................................................RRR.............................................',
+      '##......................................................................RRR.............................................',
+      '##......................................................................RRR.............................................',
+      '##......................................................................RRR.............................................',
+      '##............................................##........................RRR.............................................',
+      '##............................................##........................RRR.............................................',
+      '##......................##########............##........................RRR.........RRR.................................',
+      '##..N........D..........##########......H.....##........F...............RRR.........RRR.................................',
+      '################################################################::::::#####.........RRR.................................',
+      '################################################################::::::#####.........RRR.................................',
+      '##############################################################......................RRR.............................####',
+      '##############################################################......................RRR.............................####',
+      '##############################################################......................RRR.............................####',
+      '##############################################################>>>>>>>>>>>>>>>>>>>>>>RRR>>>>>%%%%%%%%%%%%%%%%%%%%%%%%####',
+      '##############################################################>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>%%%%%%%%%%%%%%%%%%%%%%%%####',
+      '########################################################################################################################',
+      '########################################################################################################################',
+      '########################################################################################################################',
+      '########################################################################################################################',
+      '########################################################################################################################'
+    ]
   }
 ];
 
@@ -1275,8 +1980,9 @@ const T = {
     pickFirst: 'Pick a skill first.', noneLeft: 'No {s} left.', noCalls: 'Mama has no calls left.',
     howTitle: 'How to play', how1: '<b>Pick a skill</b> at the bottom, then <b>tap a duckling</b>.', how2: 'Get enough ducklings into the home pond.',
     how3: 'Drag to look around. Pinch or scroll to zoom. The crosshair button makes the camera follow the group.', how4: 'Pausing does not lock the skills. Take your time to aim.',
+    how5: 'A dog never hurts anyone, but ducklings turn around in front of it. Whoever is past it cannot run back.', how6: 'A duckling that walks into a horse rides to the end of the paddock and hops off its back, high and far.',
     lgBuild: 'Lays five twig steps, up and forward.', lgDig: 'Scratches straight down. Works in sand only.', lgSit: 'Stays put and stops the others. Tap it again to release.',
-    lgFlutter: 'One hop over a step or a small gap.', lgDive: 'A swimming duckling goes under an obstacle.', lgCall: 'Mama quacks. Every duckling turns toward her, and the fox runs for its den.',
+    lgFlutter: 'One hop over a step or a small gap.', lgDive: 'A swimming duckling goes under an obstacle.', lgCall: 'Mama quacks. Every duckling turns toward her, the fox runs for its den and the dog trots to its kennel.',
     gotIt: 'Got it', next: 'Next level', again: 'Play again', retry: 'Try again', levels: 'Levels',
     homeTitle: 'Home!', failTitle: 'So close', wonText: '{s} of {t} ducklings are paddling around Mama.', allHome: ' Nobody left behind.', lastLevel: ' That was the last level for now.',
     failText: 'Only {s} of {t} made it to the pond. Mama needs at least {n}.',
@@ -1301,8 +2007,9 @@ const T = {
     pickFirst: 'Wähle zuerst eine Fähigkeit.', noneLeft: '{s} ist aufgebraucht.', noCalls: 'Mama kann nicht mehr rufen.',
     howTitle: 'So geht es', how1: '<b>Wähle unten eine Fähigkeit</b>, dann <b>tippe ein Küken an</b>.', how2: 'Bring genug Küken in den Heimatteich.',
     how3: 'Ziehen verschiebt die Ansicht. Zwei Finger oder das Mausrad zoomen. Mit dem Fadenkreuz folgt die Kamera der Gruppe.', how4: 'Auch in der Pause kannst du Fähigkeiten vergeben. Nimm dir Zeit zum Zielen.',
+    how5: 'Ein Hund tut niemandem etwas, aber vor ihm drehen Küken um. Wer an ihm vorbei ist, kann nicht zurücklaufen.', how6: 'Ein Küken, das zu einem Pferd läuft, reitet bis ans Ende der Koppel und hüpft von dessen Rücken, hoch und weit.',
     lgBuild: 'Legt fünf Zweigstufen schräg nach oben.', lgDig: 'Gräbt gerade nach unten. Geht nur in Sand.', lgSit: 'Bleibt sitzen und hält die anderen auf. Nochmal antippen lässt es laufen.',
-    lgFlutter: 'Ein Hüpfer über eine Stufe oder kleine Lücke.', lgDive: 'Ein schwimmendes Küken taucht unter einem Hindernis durch.', lgCall: 'Mama quakt. Alle Küken drehen sich zu ihr, und der Fuchs flieht in seinen Bau.',
+    lgFlutter: 'Ein Hüpfer über eine Stufe oder kleine Lücke.', lgDive: 'Ein schwimmendes Küken taucht unter einem Hindernis durch.', lgCall: 'Mama quakt. Alle Küken drehen sich zu ihr, der Fuchs flieht in seinen Bau und der Hund trottet in seine Hütte.',
     gotIt: 'Alles klar', next: 'Nächstes Level', again: 'Nochmal spielen', retry: 'Nochmal versuchen', levels: 'Level',
     homeTitle: 'Daheim!', failTitle: 'Knapp daneben', wonText: '{s} von {t} Küken paddeln um Mama herum.', allHome: ' Niemand blieb zurück.', lastLevel: ' Das war vorerst das letzte Level.',
     failText: 'Nur {s} von {t} haben es zum Teich geschafft. Mama braucht mindestens {n}.',
@@ -1359,7 +2066,7 @@ const Sound = (() => {
     g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.9, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
     o.connect(bp); bp.connect(g); g.connect(sfx); o.start(t); o.stop(t + 0.2);
   }
-  const GAP = { splash: 0.07, dig: 0.09, plank: 0.05, home: 0.08, peep: 0.04, nope: 0.1, lost: 0.15 };
+  const GAP = { splash: 0.07, dig: 0.09, plank: 0.05, home: 0.08, peep: 0.04, nope: 0.1, lost: 0.15, woof: 0.5, neigh: 2.5, hop: 0.1 };
   function play(name) {
     if (!ctx || store.sound < 1 || ctx.state !== 'running') return;
     const t = ctx.currentTime;
@@ -1381,6 +2088,9 @@ const Sound = (() => {
         case 'vroom': noise(0.5, 0.45, 'lowpass', 900, 150); break;
         case 'crash': noise(0.25, 0.5, 'bandpass', 900, 300); tone('triangle', 220, 90, 0.2, 0.5); break;
         case 'yip': tone('sawtooth', 700, 1100, 0.09, 0.25); tone('sawtooth', 600, 300, 0.2, 0.25, t + 0.1); break;
+        case 'woof': tone('square', 290, 170, 0.09, 0.22); tone('square', 250, 150, 0.1, 0.22, t + 0.14); break;
+        case 'neigh': tone('sawtooth', 1250, 620, 0.5, 0.14); tone('sawtooth', 940, 470, 0.5, 0.1, t + 0.04); break;
+        case 'hop': tone('sine', 700, 1500, 0.14, 0.3); break;
         case 'fail': [67, 64, 60].forEach((m, i) => tone('triangle', hz(m), hz(m), 0.4, 0.4, t + i * 0.22)); break;
       }
     } catch (e) {}
@@ -1438,7 +2148,8 @@ const GEO = {
   sph: new THREE.SphereGeometry(1, 18, 14),
   cone: new THREE.ConeGeometry(1, 1, 12),
   cyl: new THREE.CylinderGeometry(1, 1, 1, 12),
-  torus: new THREE.TorusGeometry(1.05, 0.38, 10, 22)
+  torus: new THREE.TorusGeometry(1.05, 0.38, 10, 22),
+  roof: new THREE.ConeGeometry(1, 1, 4)
 };
 const matCache = new Map();
 function cached(kind, Ctor, c, o) {
@@ -1526,11 +2237,11 @@ function signMaterial() {
   c2.fillText(word, 128, 70);
   return (signMats[lang] = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) }));
 }
-let carVis = [], foxVis = [], flowVis = [], signBoard = null;
+let carVis = [], foxVis = [], dogVis = [], horseVis = [], flowVis = [], signBoard = null;
 function buildScenery() {
   const g = levelGroup, W = game.W, H = game.H, L = game.L;
   while (g.children.length) g.remove(g.children[0]);
-  carVis = []; foxVis = []; flowVis = []; signBoard = null;
+  carVis = []; foxVis = []; dogVis = []; horseVis = []; flowVis = []; signBoard = null;
   for (let x = 0; x < W; x++) {
     origTop[x] = -1;
     for (let y = H - 1; y >= 0; y--) if (game.g[y * W + x] !== AIR) { origTop[x] = y; break; }
@@ -1682,6 +2393,49 @@ function buildScenery() {
     fox.scale.setScalar(1.2); g.add(fox);
     foxVis.push({ f, fox, body, tail, legs, yaw: 0 });
   });
+  // kennels and dogs
+  const mCoat = mat(0xf4ecdf), mPatch = mat(0x8a5a33), mNose = mat(0x1d1a18), mHut = mat(0xb5523a), mRoof = mat(0x6e3b2a);
+  game.dogs.forEach(k => {
+    mesh(GEO.box, mHut, 1.5, 1.05, 1.3, k.kennel, k.y + 0.52, -2.3, g);
+    const roof = mesh(GEO.roof, mRoof, 1.3, 0.75, 1.15, k.kennel, k.y + 1.42, -2.3, g); roof.rotation.y = Math.PI / 4;
+    mesh(GEO.sph, flat(0x1a1310), 0.36, 0.44, 0.06, k.kennel, k.y + 0.42, -1.64, g, false);
+    const dog = new THREE.Group(), body = new THREE.Group(); dog.add(body);
+    mesh(GEO.sph, mCoat, 0.56, 0.3, 0.29, 0, 0.56, 0, body);
+    mesh(GEO.sph, mPatch, 0.3, 0.2, 0.3, -0.18, 0.66, 0, body);
+    const head = new THREE.Group(); head.position.set(0.58, 0.9, 0); body.add(head);
+    mesh(GEO.sph, mCoat, 0.26, 0.25, 0.24, 0, 0, 0, head);
+    mesh(GEO.sph, mCoat, 0.17, 0.12, 0.13, 0.25, -0.07, 0, head);
+    mesh(GEO.sph, mNose, 0.055, 0.05, 0.06, 0.41, -0.04, 0, head, false);
+    for (const sz of [-1, 1]) { mesh(GEO.sph, mPatch, 0.09, 0.19, 0.11, -0.06, 0.02, sz * 0.24, head); mesh(GEO.sph, mNose, 0.04, 0.04, 0.04, 0.17, 0.08, sz * 0.15, head, false); }
+    const tail = new THREE.Group(); tail.position.set(-0.5, 0.72, 0); body.add(tail);
+    mesh(GEO.cyl, mPatch, 0.055, 0.42, 0.055, -0.1, 0.2, 0, tail).rotation.z = 0.5;
+    const legs = [];
+    for (const sx of [-0.33, 0.33]) for (const sz of [-1, 1]) legs.push(mesh(GEO.cyl, mCoat, 0.075, 0.4, 0.075, sx, 0.2, sz * 0.15, dog));
+    dog.scale.setScalar(1.15); g.add(dog);
+    dogVis.push({ k, dog, body, head, tail, legs, yaw: 0, z: 0.2 });
+  });
+  // horses
+  const mHorse = mat(0x9a6233), mMane = mat(0x3d2716), mHoof = mat(0x2a211c), mBlaze = mat(0xf6efe2);
+  game.horses.forEach(h => {
+    const horse = new THREE.Group(), body = new THREE.Group(); horse.add(body);
+    mesh(GEO.sph, mHorse, 0.98, 0.46, 0.4, 0, 1.5, 0, body);
+    const neck = mesh(GEO.cyl, mHorse, 0.2, 0.95, 0.19, 0.92, 2.0, 0, body); neck.rotation.z = -0.62;
+    mesh(GEO.box, mMane, 0.1, 0.95, 0.09, 0.8, 2.08, 0, body).rotation.z = -0.62;
+    const head = new THREE.Group(); head.position.set(1.22, 2.42, 0); head.rotation.z = -0.55; body.add(head);
+    mesh(GEO.sph, mHorse, 0.4, 0.2, 0.19, 0.12, 0, 0, head);
+    mesh(GEO.sph, mBlaze, 0.14, 0.13, 0.15, 0.42, -0.02, 0, head);
+    for (const sz of [-1, 1]) { mesh(GEO.cone, mHorse, 0.07, 0.2, 0.07, -0.08, 0.24, sz * 0.11, head); mesh(GEO.sph, mHoof, 0.04, 0.045, 0.04, 0.16, 0.08, sz * 0.17, head, false); }
+    const tail = new THREE.Group(); tail.position.set(-0.92, 1.72, 0); body.add(tail);
+    mesh(GEO.sph, mMane, 0.13, 0.52, 0.13, -0.1, -0.42, 0, tail);
+    const legs = [];
+    for (const sx of [-0.62, 0.62]) for (const sz of [-1, 1]) {
+      const leg = new THREE.Group(); leg.position.set(sx, 1.2, sz * 0.2); horse.add(leg);
+      mesh(GEO.cyl, mHorse, 0.085, 1.08, 0.085, 0, -0.56, 0, leg); mesh(GEO.cyl, mHoof, 0.1, 0.14, 0.1, 0, -1.13, 0, leg);
+      legs.push(leg);
+    }
+    horse.scale.set(1.15, 1.03, 1.15); g.add(horse);
+    horseVis.push({ h, horse, body, tail, legs, yaw: 0 });
+  });
   // currents: pale streaks that drift along the surface
   const mStreak = flat(0xffffff, { transparent: true, opacity: 0.55 });
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -1769,6 +2523,7 @@ function animate(v, state, dir, age, dt) {
     case 'build': pitch = -Math.abs(Math.sin(age * 7)) * 0.4; twig = true; break;
     case 'dive': pitch = -0.5; feetOn = false; bob = Math.sin(age * 9) * 0.03; break;
     case 'dig': roll = Math.sin(age * 30) * 0.2; bob = -0.06 + Math.sin(age * 30) * 0.04; pitch = -0.3; break;
+    case 'ride': bob = Math.abs(Math.sin(age * 9)) * 0.05; wing = 0.3; feetOn = false; break;
     case 'sit': sy = 0.78; wing = 0.55; feetOn = false; yaw = -Math.PI / 2 + Math.sin(age * 1.7) * 0.55; break;
   }
   v.yaw += angDiff(yaw, v.yaw) * k; v.root.rotation.y = v.yaw;
@@ -2165,6 +2920,9 @@ function frame(now) {
     else if (ev.type === 'caught') { burst('spark', ev.x, ev.y + 0.6, 8, 3, 4); Sound.play('yip'); }
     else if (ev.type === 'crash') { burst('twig', ev.x, ev.y, 6, 5, 4); Sound.play('crash'); }
     else if (ev.type === 'call') Sound.play('quack');
+    else if (ev.type === 'woof') Sound.play('woof');
+    else if (ev.type === 'mount') { burst('spark', ev.x, ev.y + 1.6, 4, 2, 3); Sound.play('neigh'); }
+    else if (ev.type === 'hop') Sound.play('hop');
   }
   game.events.length = 0;
   if (game.gridVersion !== seenGrid) { seenGrid = game.gridVersion; rebuildTerrain(); }
@@ -2210,6 +2968,25 @@ function frame(now) {
     const run = f.chase || f.scared > 0 ? 20 : 11, ph = clock * run;
     fv.body.position.y = Math.abs(Math.sin(ph)) * 0.07; fv.tail.rotation.z = Math.sin(ph * 0.5) * 0.25;
     fv.legs.forEach((l, k) => { l.rotation.z = Math.sin(ph + (k % 2 ? Math.PI : 0)) * 0.5; });
+  }
+  for (const dv of dogVis) {
+    const k = dv.k, away = k.rest > 0;
+    dv.dog.visible = !k.home;
+    dv.z += ((away ? -1.2 : 0.2) - dv.z) * Math.min(1, dt * 5);
+    dv.dog.position.set(k.x, k.y, dv.z);
+    dv.yaw += angDiff(k.dir > 0 ? -0.25 : Math.PI + 0.25, dv.yaw) * Math.min(1, dt * 12); dv.dog.rotation.y = dv.yaw;
+    const ph = clock * (away ? 20 : 12);
+    dv.body.position.y = Math.abs(Math.sin(ph)) * 0.05; dv.tail.rotation.x = Math.sin(clock * (k.herd ? 26 : 9)) * 0.5;
+    dv.head.rotation.z = k.herd ? 0.25 + Math.sin(clock * 18) * 0.08 : 0;
+    dv.legs.forEach((l, i) => { l.rotation.z = Math.sin(ph + (i % 2 ? Math.PI : 0)) * 0.5; });
+  }
+  for (const hv of horseVis) {
+    const h = hv.h, moving = !h.stop, face = h.stop || h.dir;
+    hv.horse.position.set(h.x, h.y, -0.1);
+    hv.yaw += angDiff(face > 0 ? -0.12 : Math.PI + 0.12, hv.yaw) * Math.min(1, dt * 6); hv.horse.rotation.y = hv.yaw;
+    const ph = clock * 8.5;
+    hv.body.position.y = moving ? Math.abs(Math.sin(ph)) * 0.05 : 0; hv.tail.rotation.z = -0.15 + Math.sin(clock * 3) * 0.12;
+    hv.legs.forEach((l, i) => { const want = moving ? Math.sin(ph + (i === 0 || i === 3 ? Math.PI : 0)) * 0.42 : 0; l.rotation.z += (want - l.rotation.z) * Math.min(1, dt * 14); });
   }
   for (const fl of flowVis) fl.me.position.x = fl.x0 + ((((fl.base + clock * 1.6 * fl.dir) % fl.len) + fl.len) % fl.len);
 

@@ -6,7 +6,9 @@
 
 Mama kennt den Weg zum Teich. Ihre Küken watscheln einfach geradeaus.
 
-Ein 3D-Puzzlespiel im Browser mit 20 Levels: Wähle eine Fähigkeit, tippe ein Küken an und bring genug von ihnen sicher nach Hause.
+Ein 3D-Puzzlespiel im Browser mit 40 Levels: Wähle eine Fähigkeit, tippe ein Küken an und bring genug von ihnen sicher nach Hause.
+
+Unterwegs warten Gullys, Strassen, Flüsse und ein Fuchs. Ab Level 21 kommen Hunde und Pferde dazu: Vor einem Hund drehen die Küken um, und ein Pferd trägt sie bis ans Ende seiner Koppel und lässt sie von seinem Rücken hüpfen.
 
 ## Spielen
 
