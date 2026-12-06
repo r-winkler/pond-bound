@@ -4,12 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pond Bound</title>
+<meta name="description" content="Mama knows the way to the pond. Her ducklings just waddle straight ahead. A 3D puzzle game with 40 levels, right in the browser.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Pond Bound">
+<meta property="og:description" content="Mama knows the way to the pond. Her ducklings just waddle straight ahead. A 3D puzzle game with 40 levels, right in the browser.">
+<meta property="og:url" content="https://r-winkler.github.io/pond-bound/">
+<meta property="og:image" content="https://r-winkler.github.io/pond-bound/thumbnail.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="720">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#a9def0">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;700&family=Grandstander:wght@700;900&display=swap" rel="stylesheet">
 <style>
 :root{
   /* Layout idea: a full-bleed storybook diorama. The HUD is quiet ink chips and paper buttons pinned to the edges; the only loud thing is the yellow title. */
   --ink:#12303a; --ink-soft:rgba(18,48,58,.84); --paper:#fffaf0; --duck:#ffd23f; --beak:#f47b2a; --reed:#3c8a52;
-  --sky-top:#a9def0; --sky-low:#f1f7dc;
+  --sky-top:#a9def0; --sky-mid:#d6eee9; --sky-low:#f1f7dc; --tint:#ffffff;
   --display:"Grandstander","Comic Sans MS","Trebuchet MS",sans-serif;
   --body:"Figtree",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --edge:2px solid var(--ink); --lift:3px 3px 0 var(--ink);
@@ -17,10 +30,18 @@
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{background:linear-gradient(var(--sky-top),#d6eee9 58%,var(--sky-low));color:var(--ink);font:500 15px/1.45 var(--body);overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+body{background:linear-gradient(var(--sky-top),var(--sky-mid) 58%,var(--sky-low));color:var(--ink);font:500 15px/1.45 var(--body);overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 button:focus-visible{outline:3px solid var(--beak);outline-offset:2px}
 [hidden]{display:none!important}
+/* time of day and weather: each block of ten levels has its own sky, and a wash over the whole picture */
+body[data-theme="evening"]{--sky-top:#7fb4d6;--sky-mid:#f6d6a6;--sky-low:#fde8c2;--tint:#ffdcae}
+body[data-theme="rain"]{--sky-top:#93a9b8;--sky-mid:#c4d1d6;--sky-low:#dfe6dc;--tint:#c9d6e2}
+body[data-theme="dusk"]{--sky-top:#44508f;--sky-mid:#c9809e;--sky-low:#f7c28c;--tint:#d3b9dc}
+.wash{position:fixed;inset:0;pointer-events:none;background:var(--tint);mix-blend-mode:multiply}
+.rain{position:fixed;inset:-140px 0 0 -60px;pointer-events:none;display:none;opacity:.5;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='140'%3E%3Cg stroke='%23fff' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M20 8l-5 22M74 30l-5 22M104 84l-5 22M44 96l-5 22M8 66l-4 18M92 2l-3 14'/%3E%3C/g%3E%3C/svg%3E");animation:rain .55s linear infinite}
+body[data-theme="rain"] .rain{display:block}
+@keyframes rain{to{transform:translate(-30px,140px)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -58,6 +79,7 @@ button:focus-visible{outline:3px solid var(--beak);outline-offset:2px}
 @media (max-width:600px){.chip{padding:5px 9px}}
 @media (max-height:480px){.top{top:6px}.ctl{min-width:34px;height:34px}}
 </style>
+<div class="wash"></div><div class="rain"></div>
 <header class="top" id="top">
   <div class="brand"><span class="wordmark">Pond Bound</span><span class="level" id="lvl-label">Level 1</span></div>
   <div class="right">
@@ -135,6 +157,8 @@ button:focus-visible{outline:3px solid var(--beak);outline-offset:2px}
 .lv:active{transform:translate(2px,2px);box-shadow:none}
 .lv .num{font:900 19px/1 var(--display);padding-top:3px}
 .lv.done{background:#fff1bd}
+.lv.locked{opacity:.42;box-shadow:none;cursor:default}
+.lv.locked:active{transform:none}
 .stars{display:flex;gap:2px}
 .stars i{width:12px;height:12px;background:#d8d2c2;clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
 .stars i.on{background:#e69a00}
@@ -161,6 +185,7 @@ button:focus-visible{outline:3px solid var(--beak);outline-offset:2px}
   <ol class="levels" id="levels"></ol>
   <p class="sum" id="star-sum"></p>
   <p class="note rotate" data-i18n="rotate"></p>
+  <p class="note" data-i18n="lockNote"></p>
   <p class="note" data-i18n="menuNote"></p>
 </section>
 <section class="card" id="help" hidden aria-labelledby="help-title">
@@ -188,6 +213,7 @@ button:focus-visible{outline:3px solid var(--beak);outline-offset:2px}
   <h1 class="title small" id="end-title"></h1>
   <div class="stars big" id="end-stars"><i></i><i></i><i></i></div>
   <p class="lede" id="end-text"></p>
+  <p class="sum" id="end-time" hidden></p>
   <div class="row">
     <button class="go" id="btn-next" data-i18n="next"></button>
     <button class="go plain" id="btn-again"></button>
@@ -199,7 +225,7 @@ button:focus-visible{outline:3px solid var(--beak);outline-offset:2px}
   <p class="lede" data-i18n="nogl">The 3D view could not start. This game needs WebGL and the Three.js library.</p>
 </section>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="three.min.js"></script>
 <script>
 (function () {
 'use strict';
@@ -313,7 +339,7 @@ class Game {
     this.horses = L.horses.map(h => ({ x: h.x, y: h.y, x0: h.x0, x1: h.x1, dir: 1, stop: 0, timer: 0, riders: 0 }));
     this.nextSpawn = L.spawnStart;
     this.gridVersion = 0; this.twigCount = 0;
-    this.over = false; this.won = false; this.timeUp = false;
+    this.over = false; this.won = false; this.timeUp = false; this.endT = 0;
     this.events = [];
   }
 
@@ -427,9 +453,9 @@ class Game {
     if (this.horses.length) this.tickHorses(dt);
     if (this.foxes.length) this.tickFoxes(dt);
     if (!this.over && this.spawned === L.total && this.ducks.every(d => !this.active(d))) {
-      this.over = true; this.won = this.saved >= L.need;
+      this.over = true; this.won = this.saved >= L.need; this.endT = this.t;
     }
-    if (!this.over && this.t >= L.limit) { this.over = true; this.timeUp = true; this.won = this.saved >= L.need; }
+    if (!this.over && this.t >= L.limit) { this.over = true; this.timeUp = true; this.won = this.saved >= L.need; this.endT = this.t; }
   }
 
   // Chain levels: a walking duckling is "in the row" if Mama, or a duckling that is already in the row, is close ahead.
@@ -1957,13 +1983,21 @@ const LEVELS = [
 
 // ===================== saved progress and sound =====================
 const $ = id => document.getElementById(id);
-const store = { best: [], sound: 2, lang: null };   // sound: 2 = effects and music, 1 = effects only, 0 = off; lang: null = follow the system
+const store = { best: [], time: [], sound: 2, lang: null };   // sound: 2 = effects and music, 1 = effects only, 0 = off; lang: null = follow the system
 try {
   const s = JSON.parse(localStorage.getItem('pondbound.v1') || 'null');
   if (s && Array.isArray(s.best)) store.best = s.best.map(n => +n || 0);
+  if (s && Array.isArray(s.time)) store.time = s.time.map(n => +n || 0);   // best time in seconds for the best result of each level
   if (s && (s.sound === 0 || s.sound === 1 || s.sound === 2)) store.sound = s.sound;
   if (s && /^(de|en|fr|it|es|th)$/.test(s.lang)) store.lang = s.lang;
 } catch (e) { /* storage may be unavailable; the game works without it */ }
+// A level is open once the ones before it are won; one unsolved level may be left behind.
+const solved = i => (store.best[i] || 0) >= LEVELS[i].need;
+function unlocked(i) { let open = 0; for (let k = 0; k < i; k++) if (!solved(k)) open++; return open < 2; }
+function fmtTime(t, tenths) {
+  const m = Math.floor(t / 60), sec = t - m * 60;
+  return m + ':' + (tenths ? (sec < 10 ? '0' : '') + sec.toFixed(1) : String(Math.floor(sec)).padStart(2, '0'));
+}
 function saveStore() { try { localStorage.setItem('pondbound.v1', JSON.stringify(store)); } catch (e) {} }
 
 // ---------- language: the system decides until the player picks one ----------
@@ -1995,6 +2029,7 @@ const T = {
     lgFlutter: 'One hop over a step or a small gap.', lgDive: 'A swimming duckling goes under an obstacle.', lgCall: 'Mama quacks. Every duckling turns toward her, the fox runs for its den and the dog trots to its kennel.',
     gotIt: 'Got it', next: 'Next level', again: 'Play again', retry: 'Try again', levels: 'Levels',
     homeTitle: 'Home!', failTitle: 'So close', wonText: '{s} of {t} ducklings are paddling around Mama.', allHome: ' Nobody left behind.', lastLevel: ' That was the last level for now.',
+    lockNote: "Win a level to open the next one. You may leave one unsolved.", locked: "locked", timeLine: "Time {t}", bestLine: "Best {t}", newBest: "New best time!",
     how7: "Every level has a time limit. When it runs out, the level ends and everyone who is home counts.", timeUp: "Time is up.",
     failText: 'Only {s} of {t} made it to the pond. Mama needs at least {n}.',
     quack: 'Quack!', sign: 'HOME', nogl: 'The 3D view could not start. This game needs WebGL and the Three.js library, and one of them did not load in this browser.',
@@ -2023,6 +2058,7 @@ const T = {
     lgFlutter: 'Ein Hüpfer über eine Stufe oder kleine Lücke.', lgDive: 'Ein schwimmendes Küken taucht unter einem Hindernis durch.', lgCall: 'Mama quakt. Alle Küken drehen sich zu ihr, der Fuchs flieht in seinen Bau und der Hund trottet in seine Hütte.',
     gotIt: 'Alles klar', next: 'Nächstes Level', again: 'Nochmal spielen', retry: 'Nochmal versuchen', levels: 'Level',
     homeTitle: 'Daheim!', failTitle: 'Knapp daneben', wonText: '{s} von {t} Küken paddeln um Mama herum.', allHome: ' Niemand blieb zurück.', lastLevel: ' Das war vorerst das letzte Level.',
+    lockNote: "Gewinne ein Level, um das nächste zu öffnen. Eines darfst du auslassen.", locked: "gesperrt", timeLine: "Zeit {t}", bestLine: "Bestzeit {t}", newBest: "Neue Bestzeit!",
     how7: "Jedes Level hat ein Zeitlimit. Läuft es ab, endet das Level, und alle, die daheim sind, zählen.", timeUp: "Die Zeit ist um.",
     failText: 'Nur {s} von {t} haben es zum Teich geschafft. Mama braucht mindestens {n}.',
     quack: 'Quak!', sign: 'DAHEIM', nogl: 'Die 3D-Ansicht konnte nicht starten. Das Spiel braucht WebGL und die Bibliothek Three.js, und eines davon wurde in diesem Browser nicht geladen.',
@@ -2082,6 +2118,7 @@ const T = {
     wonText: "{s} canetons sur {t} barbotent autour de Maman.",
     allHome: " Personne n'est resté en arrière.",
     lastLevel: " C'était le dernier niveau pour l'instant.",
+    lockNote: "Gagne un niveau pour ouvrir le suivant. Tu peux en laisser un de côté.", locked: "verrouillé", timeLine: "Temps {t}", bestLine: "Record {t}", newBest: "Nouveau record !",
     how7: "Chaque niveau a une limite de temps. Quand elle est écoulée, le niveau se termine et tous ceux qui sont arrivés comptent.", timeUp: "Le temps est écoulé.",
     failText: "Seulement {s} sur {t} ont atteint l'étang. Maman en veut au moins {n}.",
     quack: "Coin !",
@@ -2153,6 +2190,7 @@ const T = {
     wonText: "{s} anatroccoli su {t} sguazzano intorno a Mamma.",
     allHome: " Nessuno è rimasto indietro.",
     lastLevel: " Per ora questo era l'ultimo livello.",
+    lockNote: "Vinci un livello per aprire il successivo. Puoi lasciarne uno da parte.", locked: "bloccato", timeLine: "Tempo {t}", bestLine: "Record {t}", newBest: "Nuovo record!",
     how7: "Ogni livello ha un limite di tempo. Quando scade, il livello finisce e conta chi è già a casa.", timeUp: "Il tempo è scaduto.",
     failText: "Solo {s} su {t} sono arrivati allo stagno. Mamma ne vuole almeno {n}.",
     quack: "Qua!",
@@ -2224,6 +2262,7 @@ const T = {
     wonText: "{s} de {t} patitos chapotean alrededor de Mamá.",
     allHome: " Nadie se quedó atrás.",
     lastLevel: " Por ahora este era el último nivel.",
+    lockNote: "Gana un nivel para abrir el siguiente. Puedes dejar uno sin resolver.", locked: "bloqueado", timeLine: "Tiempo {t}", bestLine: "Récord {t}", newBest: "¡Nuevo récord!",
     how7: "Cada nivel tiene un límite de tiempo. Cuando se acaba, el nivel termina y cuentan todos los que están en casa.", timeUp: "Se acabó el tiempo.",
     failText: "Solo {s} de {t} llegaron al estanque. Mamá necesita al menos {n}.",
     quack: "¡Cuac!",
@@ -2264,6 +2303,7 @@ const T = {
     lgFlutter: 'กระโดดหนึ่งครั้ง ข้ามขั้นหรือช่องเล็ก ๆ', lgDive: 'ลูกเป็ดที่ว่ายน้ำจะดำลอดใต้สิ่งกีดขวาง', lgCall: 'แม่เป็ดร้องก้าบ ลูกเป็ดทุกตัวหันมาหาแม่ หมาจิ้งจอกหนีเข้ารัง และหมาเดินกลับเข้าบ้านของมัน',
     gotIt: 'เข้าใจแล้ว', next: 'ด่านต่อไป', again: 'เล่นอีกครั้ง', retry: 'ลองใหม่', levels: 'ด่าน',
     homeTitle: 'ถึงบ้านแล้ว!', failTitle: 'เกือบแล้ว', wonText: 'ลูกเป็ด {s} จาก {t} ตัวว่ายน้ำอยู่รอบแม่เป็ด', allHome: ' ไม่มีใครถูกทิ้งไว้เลย', lastLevel: ' นี่คือด่านสุดท้ายในตอนนี้',
+    lockNote: "ชนะด่านหนึ่งเพื่อเปิดด่านถัดไป ข้ามได้หนึ่งด่าน", locked: "ล็อกอยู่", timeLine: "เวลา {t}", bestLine: "ดีที่สุด {t}", newBest: "สถิติใหม่!",
     how7: "ทุกด่านมีเวลาจำกัด เมื่อหมดเวลา ด่านจะจบ และนับลูกเป็ดทุกตัวที่ถึงบ้านแล้ว", timeUp: "หมดเวลาแล้ว",
     failText: 'มีแค่ {s} จาก {t} ตัวที่ไปถึงสระน้ำ แม่เป็ดต้องการอย่างน้อย {n} ตัว',
     quack: 'ก้าบ!', sign: 'บ้าน', nogl: 'ภาพ 3 มิติเริ่มทำงานไม่ได้ เกมนี้ต้องใช้ WebGL และไลบรารี Three.js และมีอย่างใดอย่างหนึ่งโหลดไม่ได้ในเบราว์เซอร์นี้',
@@ -2524,16 +2564,21 @@ const Sound = (() => {
   const MEL = [72,0,76,0,79,0,76,0, 81,0,79,0,76,0,74,0, 72,0,74,0,76,79,76,0, 74,0,0,0,0,0,0,0,
                76,0,79,0,81,0,84,0, 81,0,79,0,76,0,79,0, 74,0,76,0,74,72,69,0, 72,0,0,0,0,0,0,0];
   const BASS = [48, 45, 48, 43, 48, 41, 43, 48];
-  const EIGHTH = 60 / 104 / 2;
+  // a trotting tune for the levels with dogs and horses
+  const MEL2 = [67,0,71,74,71,0,67,0, 69,0,72,76,72,0,69,0, 71,0,74,79,76,0,74,0, 74,0,71,0,67,0,0,0,
+                79,0,76,74,76,0,79,0, 76,0,72,69,72,0,76,0, 74,0,71,67,69,0,71,0, 67,0,0,0,0,0,0,0];
+  const BASS2 = [43, 48, 43, 50, 43, 48, 50, 43];
+  const TUNES = [{ mel: MEL, bass: BASS, bpm: 104 }, { mel: MEL2, bass: BASS2, bpm: 116 }];
+  let tuneNo = 0;
   function schedule() {
     if (!ctx || ctx.state !== 'running') return;
     if (nextT < ctx.currentTime) nextT = ctx.currentTime + 0.05;
     while (nextT < ctx.currentTime + 0.3) {
-      const i = step % 64, m = MEL[i], b = BASS[i >> 3];
+      const tu = TUNES[tuneNo], i = step % 64, m = tu.mel[i], b = tu.bass[i >> 3];
       if (m) tone('triangle', hz(m), hz(m), 0.36, 0.5, nextT, mus, 0.012);
       if (i % 8 === 0) tone('sine', hz(b), hz(b), 0.5, 0.8, nextT, mus, 0.02);
       if (i % 8 === 4) tone('sine', hz(b + 7), hz(b + 7), 0.4, 0.5, nextT, mus, 0.02);
-      step++; nextT += EIGHTH;
+      step++; nextT += 60 / tu.bpm / 2;
     }
   }
   function music(on) {
@@ -2542,7 +2587,7 @@ const Sound = (() => {
     if (run && !timer) { nextT = 0; timer = setInterval(schedule, 70); }
     else if (!run && timer) { clearInterval(timer); timer = null; }
   }
-  return { unlock, play, music, refresh() { apply(); music(wantMusic); } };
+  return { unlock, play, music, refresh() { apply(); music(wantMusic); }, tune(n) { if (n !== tuneNo) { tuneNo = n; step = 0; } } };
 })();
 
 // ===================== 3D setup =====================
@@ -2561,7 +2606,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(28, 1, 1, 700);
-scene.add(new THREE.HemisphereLight(0xe6f6ff, 0x9a8a66, 0.78));
+const hemi = new THREE.HemisphereLight(0xe6f6ff, 0x9a8a66, 0.78); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff0cf, 0.8);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.near = 10; sun.shadow.camera.far = 170;
@@ -3073,7 +3118,7 @@ function syncHud() {
   const set = (id, val) => { if (hud[id] !== val) { hud[id] = val; $(id).textContent = val; } };
   set('st-home', game.saved); set('st-lost', game.lost); set('st-total', game.L.total); set('st-need', game.L.need);
   const left = Math.max(0, Math.ceil(game.L.limit - game.t));
-  set('st-time', Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'));
+  set('st-time', fmtTime(left));
   const low = left <= 20; if (hud.low !== low) { hud.low = low; $('chip-time').classList.toggle('low', low); }
   set('lvl-label', tr('level') + ' ' + (cur + 1) + ' · ' + loc(game.L.name));
   for (const s of SKILLS) {
@@ -3092,14 +3137,26 @@ function setPaused(p) {
   $('btn-pause').classList.toggle('on', p);
   syncMusic();
 }
+const THEMES = [
+  { name: 'day', sun: 0xfff0cf, power: 0.8, sky: 0.78 },
+  { name: 'evening', sun: 0xffc98f, power: 0.9, sky: 0.7 },
+  { name: 'rain', sun: 0xe2eaf2, power: 0.45, sky: 0.86 },
+  { name: 'dusk', sun: 0xffa27c, power: 0.62, sky: 0.66 }
+];
+function applyTheme() {
+  const th = THEMES[Math.floor(cur / 10) % THEMES.length];
+  document.body.dataset.theme = th.name;
+  sun.color.set(th.sun); sun.intensity = th.power; hemi.intensity = th.sky;
+}
 function loadLevel(i) {
   cur = Math.max(0, Math.min(LEVELS.length - 1, i));
   game = new Game(makeLevel(LEVELS[cur]));
-  clearDucks(); acc = 0; hintAt = 0; hintTimer = 0; hintNow = null; endTimer = 0;
+  clearDucks(); endInfo = null; cheer = 0; acc = 0; hintAt = 0; hintTimer = 0; hintNow = null; endTimer = 0;
   if (armed) arm(armed);
   for (const s of SKILLS) $('sk-' + s).hidden = game.L.skills[s] === 0;
   $('hint').classList.add('off');
   for (const p of parts) { p.life = 0; p.m.visible = false; }
+  applyTheme(); Sound.tune(cur >= 20 ? 1 : 0);
   buildScenery(); rebuildTerrain(); seenGrid = game.gridVersion;
   mamaVis.px = game.mama.x; mamaVis.py = game.mama.y;
   syncHud();
@@ -3124,8 +3181,9 @@ function drawLevelList() {
   LEVELS.forEach((lv, i) => {
     const n = starsFor(lv, store.best[i] || 0); sum += n;
     const li = document.createElement('li'), b = document.createElement('button');
-    b.className = 'lv' + (n ? ' done' : ''); b.type = 'button';
-    b.title = loc(lv.name); b.setAttribute('aria-label', tr('level') + ' ' + (i + 1) + ': ' + loc(lv.name) + ', ' + n + '/3');
+    const open = unlocked(i), bt = n && store.time[i] ? ' · ' + tr('bestLine', { t: fmtTime(store.time[i], true) }) : '';
+    b.className = 'lv' + (n ? ' done' : '') + (open ? '' : ' locked'); b.type = 'button'; b.disabled = !open;
+    b.title = loc(lv.name) + (open ? bt : ' · ' + tr('locked')); b.setAttribute('aria-label', tr('level') + ' ' + (i + 1) + ': ' + loc(lv.name) + ', ' + (open ? n + '/3' + bt : tr('locked')));
     const num = document.createElement('span'); num.className = 'num'; num.textContent = i + 1;
     const st = document.createElement('span'); st.className = 'stars'; st.append(document.createElement('i'), document.createElement('i'), document.createElement('i'));
     paintStars(st, n);
@@ -3141,6 +3199,7 @@ function showMenu() {
   drawLevelList(); $('menu').hidden = false;
   resize();
 }
+let endInfo = null, cheer = 0;
 function paintEnd() {
   const L = game.L, last = cur === LEVELS.length - 1;
   $('end-title').textContent = tr(game.won ? 'homeTitle' : 'failTitle');
@@ -3148,6 +3207,8 @@ function paintEnd() {
   $('end-text').textContent = (game.timeUp ? tr('timeUp') + ' ' : '') + (game.won
     ? tr('wonText', { s: game.saved, t: L.total }) + (game.saved === L.total ? tr('allHome') : '') + (last ? tr('lastLevel') : '')
     : tr('failText', { s: game.saved, t: L.total, n: L.need }));
+  const et = $('end-time'); et.hidden = !(game.won && endInfo);
+  if (game.won && endInfo) et.textContent = tr('timeLine', { t: fmtTime(endInfo.t, true) }) + ' · ' + tr('bestLine', { t: fmtTime(endInfo.best, true) }) + (endInfo.fresh ? ' · ' + tr('newBest') : '');
   $('btn-next').hidden = !game.won || last;
   $('btn-again').textContent = tr(game.won ? 'again' : 'retry');
   $('btn-again').classList.toggle('plain', game.won && !last);
@@ -3156,7 +3217,12 @@ function showEnd() {
   mode = 'over'; $('hint').classList.add('off');
   const L = game.L;
   if (game.won) {
-    if (game.saved > (store.best[cur] || 0)) { store.best[cur] = game.saved; saveStore(); }
+    // the record is the most ducklings home, and among equal results the shortest time
+    const had = store.best[cur] || 0, old = store.time[cur] || 0, t = Math.round(game.endT * 10) / 10;
+    const better = game.saved > had || (game.saved === had && (!old || t < old));
+    if (better) { store.best[cur] = game.saved; store.time[cur] = t; saveStore(); }
+    endInfo = { t, best: store.time[cur] || t, fresh: better && game.saved === had && old > 0 };
+    cheer = 3;
     setFollow(false); view.th = Math.min(view.th, hPlay()); view.tx = L.mamaX; view.ty = game.mama.y + 3; clampView();
   }
   paintEnd();
@@ -3365,7 +3431,9 @@ function frame(now) {
     if (d.state === 'home') v.z += (((d.id * 37) % 7 - 3) * 0.3 - v.z) * Math.min(1, dt * 2);
     v.root.position.set(v.px, v.py, v.z);
     v.root.scale.setScalar(Math.max(0.01, DUCKLING.scale * Math.min(1, d.age / 0.3)));
-    animate(v, d.state, d.dir, d.age + d.id * 0.37, running ? dt * speed : dt);
+    const happy = game.over && game.won && d.state === 'home';
+    if (happy) v.root.position.y += Math.abs(Math.sin(clock * 7 + d.id * 1.3)) * 0.32;
+    animate(v, happy ? 'fly' : d.state, d.dir, d.age + d.id * 0.37, running ? dt * speed : dt);
     if (d.state === 'dig' && running && Math.random() < 0.25 * speed) burst('sand', d.x, d.y + 0.2, 1, 3, 3.5);
     if (d.state === 'dive' && running && Math.random() < 0.2 * speed) burst('water', d.x, d.y + 0.7, 1, 0.6, 1.6);
   }
@@ -3429,6 +3497,10 @@ function frame(now) {
     ring.material.color.set(usable(hover) ? 0xffd23f : 0xffffff);
   } else ring.visible = false;
 
+  if (cheer > 0) {
+    cheer -= dt;
+    if (Math.random() < dt * 9) burst('spark', game.L.gx0 + 0.5 + Math.random() * (game.L.gx1 - game.L.gx0), game.mama.y + 0.8, 3, 3, 5.5);
+  }
   // particles and clouds
   const pd = running ? dt * speed : dt;
   for (const p of parts) {
@@ -3475,7 +3547,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-if (window.__PB_DEBUG) window.__pb = { get game() { return game; }, get view() { return view; }, get mode() { return mode; }, get cur() { return cur; }, act, arm, callMama, toScreen, startLevel, vis: () => vis, store, setLang: l => { lang = l; applyLang(); }, get lang() { return lang; }, get follow() { return follow; }, get paused() { return paused; }, pause: setPaused, get insets() { return { dockPx, topPx, cw, ch }; } };
+if (window.__PB_DEBUG) window.__pb = { get game() { return game; }, get view() { return view; }, get mode() { return mode; }, get cur() { return cur; }, act, arm, callMama, toScreen, startLevel, showEnd, vis: () => vis, store, setLang: l => { lang = l; applyLang(); }, get lang() { return lang; }, get follow() { return follow; }, get paused() { return paused; }, pause: setPaused, get insets() { return { dockPx, topPx, cw, ch }; } };
 
 // open on the first level that is not solved yet, shown as a preview behind the menu
 let firstOpen = LEVELS.findIndex((lv, i) => (store.best[i] || 0) < lv.need);
@@ -3487,6 +3559,8 @@ resize();
 view.x = view.tx; view.y = view.ty; view.h = view.th;
 let lastNow = performance.now();
 requestAnimationFrame(frame);
+// keeps a copy of the game on the device, so it also starts without a connection
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>
 </body>

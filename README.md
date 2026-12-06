@@ -14,7 +14,11 @@ Das Spiel gibt es auf Deutsch, Englisch, Französisch, Italienisch, Spanisch und
 
 ## Spielen
 
-Direkt online über [GitHub Pages](https://r-winkler.github.io/pond-bound/) spielen oder lokal `index.html` im Browser öffnen. Das Spiel braucht WebGL und lädt Three.js von einem CDN, also ist eine Internetverbindung nötig.
+Direkt online über [GitHub Pages](https://r-winkler.github.io/pond-bound/) spielen oder lokal `index.html` im Browser öffnen. Das Spiel braucht WebGL; Three.js liegt als `three.min.js` im Repo.
+
+Nach dem ersten Besuch der Online-Version startet das Spiel auch ohne Internet. Auf dem Handy lässt es sich über das Browsermenü («Zum Startbildschirm hinzufügen» bzw. «App installieren») wie eine App ablegen.
+
+Ein Level öffnet sich, sobald die davor gewonnen sind; eines darf man auslassen. Jedes Level hat ein Zeitlimit, und für das beste Ergebnis wird die Bestzeit gespeichert.
 
 ## Steuerung
 
