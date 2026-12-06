@@ -10,6 +10,8 @@ Ein 3D-Puzzlespiel im Browser mit 40 Levels: Wähle eine Fähigkeit, tippe ein K
 
 Unterwegs warten Gullys, Strassen, Flüsse und ein Fuchs. Ab Level 21 kommen Hunde und Pferde dazu: Vor einem Hund drehen die Küken um, und ein Pferd trägt sie bis ans Ende seiner Koppel und lässt sie von seinem Rücken hüpfen.
 
+Das Spiel gibt es auf Deutsch, Englisch, Französisch, Italienisch, Spanisch und Thai. Der Sprachknopf oben rechts schaltet um.
+
 ## Spielen
 
 Direkt online über [GitHub Pages](https://r-winkler.github.io/pond-bound/) spielen oder lokal `index.html` im Browser öffnen. Das Spiel braucht WebGL und lädt Three.js von einem CDN, also ist eine Internetverbindung nötig.

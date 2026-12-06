@@ -1955,12 +1955,15 @@ try {
   const s = JSON.parse(localStorage.getItem('pondbound.v1') || 'null');
   if (s && Array.isArray(s.best)) store.best = s.best.map(n => +n || 0);
   if (s && (s.sound === 0 || s.sound === 1 || s.sound === 2)) store.sound = s.sound;
-  if (s && (s.lang === 'de' || s.lang === 'en')) store.lang = s.lang;
+  if (s && /^(de|en|fr|it|es|th)$/.test(s.lang)) store.lang = s.lang;
 } catch (e) { /* storage may be unavailable; the game works without it */ }
 function saveStore() { try { localStorage.setItem('pondbound.v1', JSON.stringify(store)); } catch (e) {} }
 
-// ---------- language: German or English, the system decides until the player picks one ----------
-const sysLang = /^de/i.test((navigator.languages && navigator.languages[0]) || navigator.language || 'en') ? 'de' : 'en';
+// ---------- language: the system decides until the player picks one ----------
+const LANGS = ['de', 'en', 'fr', 'it', 'es', 'th'];
+const navLang = (navigator.languages && navigator.languages[0]) || navigator.language || 'en';
+const sysLang = LANGS.find(l => navLang.toLowerCase().indexOf(l) === 0) || 'en';
+const loc = o => o[lang] || o.en;   // a level name or hint in the current language
 let lang = store.lang || sysLang;
 const T = {
   en: {
@@ -1988,7 +1991,7 @@ const T = {
     failText: 'Only {s} of {t} made it to the pond. Mama needs at least {n}.',
     quack: 'Quack!', sign: 'HOME', nogl: 'The 3D view could not start. This game needs WebGL and the Three.js library, and one of them did not load in this browser.',
     aPause: 'Pause (Space)', aResume: 'Resume (Space)', aSpeed: 'Game speed (F)', aRestart: 'Restart level (R)', aFollow: 'Camera follows the group (C)', aLevels: 'All levels', aHelp: 'How to play',
-    aLang: 'Language: English. Tap for German', aSit: 'Show the sitting duckling', snd2: 'Sound: effects and music', snd1: 'Sound: effects only', snd0: 'Sound: off'
+    aLang: 'Language: English. Tap for French', aSit: 'Show the sitting duckling', snd2: 'Sound: effects and music', snd1: 'Sound: effects only', snd0: 'Sound: off'
   },
   de: {
     lede: 'Mama kennt den Weg zum Teich. Ihre Küken watscheln einfach geradeaus.',
@@ -2016,8 +2019,417 @@ const T = {
     quack: 'Quak!', sign: 'DAHEIM', nogl: 'Die 3D-Ansicht konnte nicht starten. Das Spiel braucht WebGL und die Bibliothek Three.js, und eines davon wurde in diesem Browser nicht geladen.',
     aPause: 'Pause (Leertaste)', aResume: 'Weiter (Leertaste)', aSpeed: 'Tempo (F)', aRestart: 'Level neu starten (R)', aFollow: 'Kamera folgt der Gruppe (C)', aLevels: 'Alle Level', aHelp: 'So geht es',
     aLang: 'Sprache: Deutsch. Tippen für Englisch', aSit: 'Sitzendes Küken zeigen', snd2: 'Ton: Geräusche und Musik', snd1: 'Ton: nur Geräusche', snd0: 'Ton: aus'
+  },
+  fr: {
+    lede: "Maman connaît le chemin de l'étang. Ses canetons, eux, marchent simplement tout droit.",
+    menuNote: "Choisis une action, puis touche un caneton. Fais glisser pour déplacer la vue, pince ou utilise la molette pour zoomer.",
+    rotate: "Astuce : tiens ton téléphone à l'horizontale. Tu verras mieux le chemin.",
+    starSum: "{n} étoiles sur {m}",
+    of: "sur",
+    homeWord: "arrivés",
+    need: "objectif",
+    lost: "perdus",
+    level: "Niveau",
+    build: "Bâtir",
+    dig: "Creuser",
+    sit: "Assis",
+    flutter: "Voleter",
+    dive: "Plonger",
+    call: "Appeler",
+    tipNone: "Choisis une action, puis touche un caneton.",
+    tipBuild: "Bâtir : touche un caneton. Il pose cinq marches de brindilles, en montant vers l'avant.",
+    tipDig: "Creuser : touche un caneton qui se tient sur du sable. Il creuse droit vers le bas.",
+    tipSit: "Assis : touche un caneton. Les autres s'arrêtent devant lui. Touche-le de nouveau pour le libérer.",
+    tipFlutter: "Voleter : touche un caneton. Un seul bond, haut d'environ trois blocs.",
+    tipDive: "Plonger : touche un caneton qui nage. Il passe sous l'eau et ressort derrière l'obstacle.",
+    whyState: "Ce caneton est occupé. Attends qu'il marche.",
+    whyHard: "Les canetons ne creusent que dans le sable.",
+    whyBlocked: "Il n'y a pas de place pour bâtir ici.",
+    whyShallow: "L'eau est trop peu profonde pour plonger ici.",
+    whySwim: "Seul un caneton qui nage peut plonger.",
+    pickFirst: "Choisis d'abord une action.",
+    noneLeft: "Plus de « {s} ».",
+    noCalls: "Maman ne peut plus appeler.",
+    howTitle: "Comment jouer",
+    how1: "<b>Choisis une action</b> en bas, puis <b>touche un caneton</b>.",
+    how2: "Amène assez de canetons dans l'étang de la maison.",
+    how3: "Fais glisser pour déplacer la vue. Pince ou utilise la molette pour zoomer. Avec le bouton viseur, la caméra suit le groupe.",
+    how4: "Même en pause, tu peux donner des actions. Prends ton temps pour viser.",
+    how5: "Un chien ne fait de mal à personne, mais les canetons font demi-tour devant lui. Celui qui l'a dépassé ne peut plus revenir.",
+    how6: "Un caneton qui marche vers un cheval monte dessus, va jusqu'au bout de l'enclos et saute de son dos, haut et loin.",
+    lgBuild: "Pose cinq marches de brindilles, en montant vers l'avant.",
+    lgDig: "Creuse droit vers le bas. Seulement dans le sable.",
+    lgSit: "Reste sur place et arrête les autres. Touche-le de nouveau pour le libérer.",
+    lgFlutter: "Un bond par-dessus une marche ou un petit trou.",
+    lgDive: "Un caneton qui nage passe sous un obstacle.",
+    lgCall: "Maman cancane. Tous les canetons se tournent vers elle, le renard file dans son terrier et le chien rentre dans sa niche.",
+    gotIt: "Compris",
+    next: "Niveau suivant",
+    again: "Rejouer",
+    retry: "Réessayer",
+    levels: "Niveaux",
+    homeTitle: "À la maison !",
+    failTitle: "Presque",
+    wonText: "{s} canetons sur {t} barbotent autour de Maman.",
+    allHome: " Personne n'est resté en arrière.",
+    lastLevel: " C'était le dernier niveau pour l'instant.",
+    failText: "Seulement {s} sur {t} ont atteint l'étang. Maman en veut au moins {n}.",
+    quack: "Coin !",
+    sign: "MAISON",
+    nogl: "La vue 3D n'a pas pu démarrer. Ce jeu a besoin de WebGL et de la bibliothèque Three.js, et l'un des deux ne s'est pas chargé dans ce navigateur.",
+    aPause: "Pause (Espace)",
+    aResume: "Reprendre (Espace)",
+    aSpeed: "Vitesse du jeu (F)",
+    aRestart: "Recommencer le niveau (R)",
+    aFollow: "La caméra suit le groupe (C)",
+    aLevels: "Tous les niveaux",
+    aHelp: "Comment jouer",
+    aLang: "Langue : français. Touche pour l'italien",
+    aSit: "Montrer le caneton assis",
+    snd2: "Son : effets et musique",
+    snd1: "Son : effets seulement",
+    snd0: "Son : coupé"
+  },
+  it: {
+    lede: "Mamma conosce la strada per lo stagno. I suoi anatroccoli camminano semplicemente dritto.",
+    menuNote: "Scegli un'abilità, poi tocca un anatroccolo. Trascina per spostare la vista, pizzica o usa la rotellina per lo zoom.",
+    rotate: "Consiglio: tieni il telefono in orizzontale. Vedrai più strada.",
+    starSum: "{n} stelle su {m}",
+    of: "su",
+    homeWord: "a casa",
+    need: "obiettivo",
+    lost: "persi",
+    level: "Livello",
+    build: "Costruire",
+    dig: "Scavare",
+    sit: "Seduto",
+    flutter: "Svolazzo",
+    dive: "Tuffo",
+    call: "Chiama",
+    tipNone: "Scegli un'abilità, poi tocca un anatroccolo.",
+    tipBuild: "Costruire: tocca un anatroccolo. Posa cinque gradini di rametti, in salita e in avanti.",
+    tipDig: "Scavare: tocca un anatroccolo che sta sulla sabbia. Scava dritto verso il basso.",
+    tipSit: "Seduto: tocca un anatroccolo. Gli altri si fermano davanti a lui. Toccalo di nuovo per farlo ripartire.",
+    tipFlutter: "Svolazzo: tocca un anatroccolo. Un solo balzo, alto circa tre blocchi.",
+    tipDive: "Tuffo: tocca un anatroccolo che nuota. Va sott'acqua e riemerge dietro l'ostacolo.",
+    whyState: "Questo anatroccolo è occupato. Aspetta che cammini.",
+    whyHard: "Gli anatroccoli scavano solo nella sabbia.",
+    whyBlocked: "Qui non c'è spazio per costruire.",
+    whyShallow: "Qui l'acqua è troppo bassa per tuffarsi.",
+    whySwim: "Solo un anatroccolo che nuota può tuffarsi.",
+    pickFirst: "Scegli prima un'abilità.",
+    noneLeft: "«{s}» è finito.",
+    noCalls: "Mamma non può più chiamare.",
+    howTitle: "Come si gioca",
+    how1: "<b>Scegli un'abilità</b> in basso, poi <b>tocca un anatroccolo</b>.",
+    how2: "Porta abbastanza anatroccoli nello stagno di casa.",
+    how3: "Trascina per spostare la vista. Pizzica o usa la rotellina per lo zoom. Con il pulsante a mirino la telecamera segue il gruppo.",
+    how4: "Anche in pausa puoi assegnare le abilità. Prenditi il tempo per mirare.",
+    how5: "Un cane non fa male a nessuno, ma davanti a lui gli anatroccoli tornano indietro. Chi lo ha superato non può più tornare.",
+    how6: "Un anatroccolo che cammina verso un cavallo ci sale sopra, arriva in fondo al recinto e salta giù dalla sua schiena, in alto e lontano.",
+    lgBuild: "Posa cinque gradini di rametti, in salita e in avanti.",
+    lgDig: "Scava dritto verso il basso. Solo nella sabbia.",
+    lgSit: "Resta fermo e blocca gli altri. Toccalo di nuovo per farlo ripartire.",
+    lgFlutter: "Un balzo oltre un gradino o un piccolo vuoto.",
+    lgDive: "Un anatroccolo che nuota passa sotto un ostacolo.",
+    lgCall: "Mamma fa qua qua. Tutti gli anatroccoli si girano verso di lei, la volpe scappa nella tana e il cane torna nella cuccia.",
+    gotIt: "Capito",
+    next: "Livello successivo",
+    again: "Gioca ancora",
+    retry: "Riprova",
+    levels: "Livelli",
+    homeTitle: "A casa!",
+    failTitle: "Per un pelo",
+    wonText: "{s} anatroccoli su {t} sguazzano intorno a Mamma.",
+    allHome: " Nessuno è rimasto indietro.",
+    lastLevel: " Per ora questo era l'ultimo livello.",
+    failText: "Solo {s} su {t} sono arrivati allo stagno. Mamma ne vuole almeno {n}.",
+    quack: "Qua!",
+    sign: "CASA",
+    nogl: "La vista 3D non è partita. Questo gioco ha bisogno di WebGL e della libreria Three.js, e uno dei due non si è caricato in questo browser.",
+    aPause: "Pausa (Spazio)",
+    aResume: "Riprendi (Spazio)",
+    aSpeed: "Velocità di gioco (F)",
+    aRestart: "Ricomincia il livello (R)",
+    aFollow: "La telecamera segue il gruppo (C)",
+    aLevels: "Tutti i livelli",
+    aHelp: "Come si gioca",
+    aLang: "Lingua: italiano. Tocca per lo spagnolo",
+    aSit: "Mostra l'anatroccolo seduto",
+    snd2: "Audio: effetti e musica",
+    snd1: "Audio: solo effetti",
+    snd0: "Audio: spento"
+  },
+  es: {
+    lede: "Mamá conoce el camino al estanque. Sus patitos simplemente caminan todo recto.",
+    menuNote: "Elige una habilidad y toca un patito. Arrastra para mover la vista, pellizca o usa la rueda para acercar.",
+    rotate: "Consejo: pon el móvil en horizontal. Verás más camino.",
+    starSum: "{n} de {m} estrellas",
+    of: "de",
+    homeWord: "en casa",
+    need: "objetivo",
+    lost: "perdidos",
+    level: "Nivel",
+    build: "Construir",
+    dig: "Cavar",
+    sit: "Sentar",
+    flutter: "Aletear",
+    dive: "Bucear",
+    call: "Llamar",
+    tipNone: "Elige una habilidad y toca un patito.",
+    tipBuild: "Construir: toca un patito. Pone cinco escalones de ramitas, hacia arriba y hacia delante.",
+    tipDig: "Cavar: toca un patito que esté sobre arena. Cava recto hacia abajo.",
+    tipSit: "Sentar: toca un patito. Los demás se detienen ante él. Tócalo otra vez para soltarlo.",
+    tipFlutter: "Aletear: toca un patito. Un solo salto, de unos tres bloques de alto.",
+    tipDive: "Bucear: toca un patito que esté nadando. Se sumerge y sale detrás del obstáculo.",
+    whyState: "Este patito está ocupado. Espera a que camine.",
+    whyHard: "Los patitos solo pueden cavar en la arena.",
+    whyBlocked: "Aquí no hay sitio para construir.",
+    whyShallow: "Aquí el agua es poco profunda para bucear.",
+    whySwim: "Solo un patito que nada puede bucear.",
+    pickFirst: "Elige primero una habilidad.",
+    noneLeft: "No queda «{s}».",
+    noCalls: "Mamá ya no puede llamar.",
+    howTitle: "Cómo se juega",
+    how1: "<b>Elige una habilidad</b> abajo y <b>toca un patito</b>.",
+    how2: "Lleva suficientes patitos al estanque de casa.",
+    how3: "Arrastra para mover la vista. Pellizca o usa la rueda para acercar. Con el botón de la mira, la cámara sigue al grupo.",
+    how4: "También en pausa puedes dar habilidades. Tómate tu tiempo para apuntar.",
+    how5: "Un perro no hace daño a nadie, pero los patitos se dan la vuelta ante él. Quien lo ha pasado ya no puede volver.",
+    how6: "Un patito que camina hacia un caballo se sube, llega hasta el final del cercado y salta desde su lomo, alto y lejos.",
+    lgBuild: "Pone cinco escalones de ramitas, hacia arriba y hacia delante.",
+    lgDig: "Cava recto hacia abajo. Solo en la arena.",
+    lgSit: "Se queda quieto y detiene a los demás. Tócalo otra vez para soltarlo.",
+    lgFlutter: "Un salto sobre un escalón o un hueco pequeño.",
+    lgDive: "Un patito que nada pasa por debajo de un obstáculo.",
+    lgCall: "Mamá grazna. Todos los patitos se giran hacia ella, el zorro huye a su madriguera y el perro vuelve a su caseta.",
+    gotIt: "Entendido",
+    next: "Siguiente nivel",
+    again: "Jugar otra vez",
+    retry: "Reintentar",
+    levels: "Niveles",
+    homeTitle: "¡En casa!",
+    failTitle: "Por poco",
+    wonText: "{s} de {t} patitos chapotean alrededor de Mamá.",
+    allHome: " Nadie se quedó atrás.",
+    lastLevel: " Por ahora este era el último nivel.",
+    failText: "Solo {s} de {t} llegaron al estanque. Mamá necesita al menos {n}.",
+    quack: "¡Cuac!",
+    sign: "CASA",
+    nogl: "La vista 3D no pudo iniciarse. Este juego necesita WebGL y la biblioteca Three.js, y una de las dos no se cargó en este navegador.",
+    aPause: "Pausa (Espacio)",
+    aResume: "Continuar (Espacio)",
+    aSpeed: "Velocidad del juego (F)",
+    aRestart: "Reiniciar el nivel (R)",
+    aFollow: "La cámara sigue al grupo (C)",
+    aLevels: "Todos los niveles",
+    aHelp: "Cómo se juega",
+    aLang: "Idioma: español. Toca para tailandés",
+    aSit: "Mostrar el patito sentado",
+    snd2: "Sonido: efectos y música",
+    snd1: "Sonido: solo efectos",
+    snd0: "Sonido: apagado"
+  },
+  th: {
+    lede: 'แม่เป็ดรู้ทางไปสระน้ำ ส่วนลูกเป็ดเดินเตาะแตะตรงไปข้างหน้าอย่างเดียว',
+    menuNote: 'เลือกทักษะ แล้วแตะที่ลูกเป็ด ลากเพื่อเลื่อนมุมมอง ใช้สองนิ้วหรือลูกกลิ้งเมาส์เพื่อซูม',
+    rotate: 'เคล็ดลับ: ถือโทรศัพท์แนวนอน จะเห็นเส้นทางได้มากขึ้น',
+    starSum: '{n} จาก {m} ดาว', of: 'จาก', homeWord: 'ถึงบ้าน', need: 'ต้องการ', lost: 'หายไป', level: 'ด่าน',
+    build: 'สร้าง', dig: 'ขุด', sit: 'นั่ง', flutter: 'กระโดด', dive: 'ดำน้ำ', call: 'เรียก',
+    tipNone: 'เลือกทักษะ แล้วแตะที่ลูกเป็ด',
+    tipBuild: 'สร้าง: แตะลูกเป็ด มันจะวางบันไดกิ่งไม้ห้าขั้น เฉียงขึ้นไปข้างหน้า',
+    tipDig: 'ขุด: แตะลูกเป็ดที่ยืนบนทราย มันจะขุดลงไปตรง ๆ',
+    tipSit: 'นั่ง: แตะลูกเป็ด ตัวอื่นจะหยุดที่มัน แตะอีกครั้งเพื่อให้มันเดินต่อ',
+    tipFlutter: 'กระโดด: แตะลูกเป็ด มันจะกระพือปีกกระโดดหนึ่งครั้ง สูงราวสามบล็อก',
+    tipDive: 'ดำน้ำ: แตะลูกเป็ดที่กำลังว่ายน้ำ มันจะดำลงไปแล้วโผล่ขึ้นหลังสิ่งกีดขวาง',
+    whyState: 'ลูกเป็ดตัวนี้ไม่ว่าง รอให้มันเดินก่อน', whyHard: 'ลูกเป็ดขุดได้แค่ทรายเท่านั้น',
+    whyBlocked: 'ตรงนี้ไม่มีที่ให้สร้าง', whyShallow: 'น้ำตรงนี้ตื้นเกินไป ดำน้ำไม่ได้', whySwim: 'ดำน้ำได้เฉพาะลูกเป็ดที่กำลังว่ายน้ำ',
+    pickFirst: 'เลือกทักษะก่อน', noneLeft: '{s} หมดแล้ว', noCalls: 'แม่เป็ดเรียกไม่ได้แล้ว',
+    howTitle: 'วิธีเล่น', how1: '<b>เลือกทักษะ</b>ด้านล่าง แล้ว<b>แตะที่ลูกเป็ด</b>', how2: 'พาลูกเป็ดไปถึงสระน้ำที่เป็นบ้านให้ได้มากพอ',
+    how3: 'ลากเพื่อเลื่อนมุมมอง ใช้สองนิ้วหรือลูกกลิ้งเมาส์เพื่อซูม ปุ่มเป้าเล็งทำให้กล้องตามฝูงลูกเป็ด', how4: 'ตอนหยุดเกมก็ยังใช้ทักษะได้ ค่อย ๆ เล็งได้เลย',
+    how5: 'หมาไม่ทำร้ายใคร แต่ลูกเป็ดจะหันกลับเมื่อเจอมัน ใครผ่านหมาไปแล้วจะวิ่งกลับมาไม่ได้', how6: 'ลูกเป็ดที่เดินไปหาม้าจะขึ้นขี่ ไปจนสุดคอก แล้วกระโดดลงจากหลังม้า ทั้งสูงและไกล',
+    lgBuild: 'วางบันไดกิ่งไม้ห้าขั้น เฉียงขึ้นไปข้างหน้า', lgDig: 'ขุดลงไปตรง ๆ ได้เฉพาะในทราย', lgSit: 'นั่งอยู่กับที่และกั้นตัวอื่นไว้ แตะอีกครั้งเพื่อให้เดินต่อ',
+    lgFlutter: 'กระโดดหนึ่งครั้ง ข้ามขั้นหรือช่องเล็ก ๆ', lgDive: 'ลูกเป็ดที่ว่ายน้ำจะดำลอดใต้สิ่งกีดขวาง', lgCall: 'แม่เป็ดร้องก้าบ ลูกเป็ดทุกตัวหันมาหาแม่ หมาจิ้งจอกหนีเข้ารัง และหมาเดินกลับเข้าบ้านของมัน',
+    gotIt: 'เข้าใจแล้ว', next: 'ด่านต่อไป', again: 'เล่นอีกครั้ง', retry: 'ลองใหม่', levels: 'ด่าน',
+    homeTitle: 'ถึงบ้านแล้ว!', failTitle: 'เกือบแล้ว', wonText: 'ลูกเป็ด {s} จาก {t} ตัวว่ายน้ำอยู่รอบแม่เป็ด', allHome: ' ไม่มีใครถูกทิ้งไว้เลย', lastLevel: ' นี่คือด่านสุดท้ายในตอนนี้',
+    failText: 'มีแค่ {s} จาก {t} ตัวที่ไปถึงสระน้ำ แม่เป็ดต้องการอย่างน้อย {n} ตัว',
+    quack: 'ก้าบ!', sign: 'บ้าน', nogl: 'ภาพ 3 มิติเริ่มทำงานไม่ได้ เกมนี้ต้องใช้ WebGL และไลบรารี Three.js และมีอย่างใดอย่างหนึ่งโหลดไม่ได้ในเบราว์เซอร์นี้',
+    aPause: 'หยุดชั่วคราว (Space)', aResume: 'เล่นต่อ (Space)', aSpeed: 'ความเร็วเกม (F)', aRestart: 'เริ่มด่านใหม่ (R)', aFollow: 'กล้องตามฝูงลูกเป็ด (C)', aLevels: 'ด่านทั้งหมด', aHelp: 'วิธีเล่น',
+    aLang: 'ภาษา: ไทย แตะเพื่อเปลี่ยนเป็นภาษาเยอรมัน', aSit: 'แสดงลูกเป็ดที่นั่งอยู่', snd2: 'เสียง: เอฟเฟกต์และเพลง', snd1: 'เสียง: เอฟเฟกต์เท่านั้น', snd0: 'เสียง: ปิด'
   }
 };
+// Level names and hints in the other languages, in the order of LEVELS: [name, hint, hint, ...]
+const LEVEL_TEXT = {
+  fr: [
+    ["Premiers pas", "Les canetons marchent tout droit et font demi-tour devant tout ce qui dépasse un bloc de haut.", "Cette marche est trop haute. Choisis Bâtir, puis touche un caneton quelques pas avant la marche.", "La maison, c'est l'étang. Celui qui y arrive est en sécurité."],
+    ["Attention au trou", "Une bouche d'égout devant. Celui qui tombe dedans est perdu.", "Fais asseoir un caneton pour que les autres attendent. Puis laisse le premier Bâtir depuis le bord.", "Le pont est prêt. Touche le caneton assis pour laisser passer tout le monde."],
+    ["Sous le rocher", "Maman vole par-dessus le rocher. Les canetons ne le peuvent pas.", "Il y a de l'eau sous le sable. Choisis Creuser, puis touche un caneton qui se tient sur du sable.", "Les canards nagent. L'eau est un chemin, pas un danger."],
+    ["Sauter et appeler", "Pas de brindilles cette fois. Voleter soulève un caneton par-dessus une marche.", "Choisis Voleter, puis touche chaque caneton juste avant la marche.", "L'un d'eux repart vers l'égout. Appeler fait tourner tout le monde vers Maman."],
+    ["Le long chemin du retour", "Tout ce que tu as appris jusqu'ici, en une seule promenade.", "La marche devant est trop haute. Donne Bâtir à un caneton quelques pas avant.", "Une bouche d'égout. Fais asseoir un caneton pour que les autres attendent pendant qu'un autre bâtit le pont.", "Le rocher est trop haut, mais il y a de l'eau sous le sable. Creuse."],
+    ["Au fil de l'eau", "D'abord la marche. Tu sais quoi faire.", "La rivière a du courant. Il emporte les canetons, et ils ne peuvent pas nager contre lui."],
+    ["Regarde des deux côtés", "Une route. Les voitures ne s'arrêtent pas pour les canetons. Le feu indique quand il en vient une.", "Bâtis un pont qui commence environ cinq pas avant la route. Trop bas, une voiture le renverse."],
+    ["Le renard", "Un renard habite devant. Il se tient loin de Maman, mais pas des canetons tout seuls.", "Appeler chasse le renard dans son terrier pour quelques secondes. Un seul appel ne suffira pas."],
+    ["Le plongeon", "Le rocher descend jusque dans l'eau. Personne ne passe à la surface.", "Choisis Plonger, puis touche un caneton qui nage vers le rocher."],
+    ["À la queue leu leu", "Ici les canetons suivent Maman en file. Elle marche avec eux et attend quand la file se rompt.", "Maman a sauté en haut et attend. Dans la file, personne ne dépasse celui qui bâtit, donc pas besoin d'Assis."],
+    ["La rivière à l'envers", "La rivière sous le trou passe devant l'étang et tombe par-dessus le bord. Personne ne doit y tomber."],
+    ["Maman attend", "Maman vole par-dessus l'égout. Le premier caneton de la file la suivrait droit dedans.", "Donne Bâtir au premier caneton juste au bord. La pause aide à viser."],
+    ["Sous la rue", "Encore une route, et pas de brindilles. Regarde ce qui coule dessous."],
+    ["La porte de pierre", "Le courant plaque les canetons contre le rocher. Plonger les fait passer dessous."],
+    ["Le creux", "Le renard habite dans le creux, et Maman ne peut pas appeler cette fois. Passe au-dessus de sa tête."],
+    ["Deux égouts", "Deux bouches d'égout. Le caneton qui a bâti le premier pont arrive aussi le premier au second."],
+    ["En file sur la route", "Maman traverse la route sans regarder. La file la suivrait sous les roues."],
+    ["Reste près de Maman", "Les canetons dans la file de Maman sont à l'abri du renard. La file se rompt à la marche.", "Bâtis vite, et laisse Maman Appeler pour garder le renard dans son terrier pendant ce temps."],
+    ["Dessus, dessous", "En haut de la marche, en bas à travers le sable, sous le rocher."],
+    ["La grande dandinade", "Une marche, une route, un renard, un rocher et une rivière. Une chose à la fois."],
+    ["Bon chien", "Un chien habite devant. Il ne fait de mal à personne, mais il ne laisse passer aucun caneton. Ils font demi-tour devant lui.", "Tout le monde a éclos. Appeler envoie le chien dans sa niche pour quelques secondes."],
+    ["Saute-mouton", "Maman ne peut pas appeler cette fois. Mais un chien n'est pas bien haut.", "Choisis Voleter, puis touche un caneton juste avant qu'il n'arrive au chien."],
+    ["Le chien dans le creux", "Maman ne peut pas appeler cette fois. Le chien reste en bas dans son creux.", "Bâtis avant le début du creux. Les brindilles portent tout le monde au-dessus de la tête du chien."],
+    ["Hue !", "Un cheval marche là-haut. D'abord, tout le monde doit monter la marche.", "Un caneton qui marche vers le cheval monte dessus. Il va jusqu'au bout de l'enclos et saute de son dos, haut et loin."],
+    ["Le renard dans l'enclos", "Un renard rôde dans l'enclos. Il n'atteint pas un caneton à cheval, seulement ceux qui sont à pied."],
+    ["Le gardien", "Le chien éloigne tout le monde de la route. Un pont qui commence avant son terrain passe au-dessus du chien et des voitures."],
+    ["Holà !", "Toutes les chevauchées ne finissent pas bien. Ce cheval jette ses cavaliers droit dans l'égout."],
+    ["À la niche", "D'abord passer le chien, puis franchir l'égout. Derrière le chien, personne ne peut retourner au nid."],
+    ["Le cheval et la rivière", "Le cheval jette tout le monde par-dessus le mur, dans la rivière. Le reste dépend de toi."],
+    ["Bien en file", "Maman passe tout simplement devant le chien. Sa file, non. Et derrière le chien, un renard attend les retardataires."],
+    ["Deux chiens", "Un appel renvoie les deux chiens chez eux, mais seulement quelques secondes. Attends que tout le monde soit près de la niche suivante."],
+    ["Deux chevaux", "Le premier cheval hisse tout le monde sur le pré. Là-haut, un renard attend ceux qui sont à pied."],
+    ["Sable et selle", "En haut, le rocher barre le chemin. Écoute : des sabots, en bas dans le tunnel."],
+    ["Cavalier de la route", "Le cheval jette ses cavaliers par-dessus la route. De l'autre côté, un chien les renvoie aussitôt."],
+    ["Sous le chien", "Pas d'appel, pas de brindilles, pas de bond. Mais le sol est tendre juste avant le chien."],
+    ["Les rapides", "La rivière finit en cascade. Celui qui y tombe est perdu.", "Voleter marche aussi depuis l'eau. Touche chaque caneton peu avant le bord."],
+    ["Sur ses grands chevaux", "Le cheval hisse tout le monde en haut de la falaise. Là-haut, une marche barre encore le chemin."],
+    ["Creuser, plonger, chevaucher", "En bas à travers le sable, sous le rocher, et le cheval sur la rive fait le reste."],
+    ["Ami et ennemi", "Un appel chasse le renard et renvoie le chien chez lui. Les deux reviennent. Celui qui attend devant le chien retourne vers le renard."],
+    ["Toute la ferme", "Un chien, une marche, un cheval, un renard, un rocher et une rivière. Une chose à la fois."]
+  ],
+  it: [
+    ["Primi passi", "Gli anatroccoli camminano dritto e tornano indietro davanti a tutto ciò che è più alto di un blocco.", "Quel gradino è troppo alto. Scegli Costruire, poi tocca un anatroccolo qualche passo prima del gradino.", "Casa è lo stagno. Chi ci arriva è al sicuro."],
+    ["Occhio al buco", "Un tombino più avanti. Chi ci cade dentro è perso.", "Fai sedere un anatroccolo, così gli altri aspettano. Poi lascia Costruire il primo, partendo dal bordo.", "Il ponte è pronto. Tocca l'anatroccolo seduto per far passare tutti."],
+    ["Sotto la roccia", "Mamma vola sopra il masso. Gli anatroccoli non ci riescono.", "Sotto la sabbia c'è acqua. Scegli Scavare, poi tocca un anatroccolo che sta sulla sabbia.", "Le anatre nuotano. L'acqua è una strada, non un pericolo."],
+    ["Salta e chiama", "Stavolta niente rametti. Svolazzo solleva un anatroccolo oltre un gradino.", "Scegli Svolazzo, poi tocca ogni anatroccolo appena prima del gradino.", "Uno sta tornando verso il tombino. Chiama fa girare tutti verso Mamma."],
+    ["La lunga strada di casa", "Tutto quello che hai imparato finora, in una sola passeggiata.", "Il gradino davanti è troppo alto. Dai Costruire a un anatroccolo qualche passo prima.", "Un tombino. Fai sedere un anatroccolo, così gli altri aspettano mentre un altro costruisce il ponte.", "Il masso è troppo alto, ma sotto la sabbia c'è acqua. Scava."],
+    ["Seguendo la corrente", "Prima il gradino. Sai già cosa fare.", "Il fiume ha una corrente. Trascina gli anatroccoli, e loro non riescono a nuotare contro."],
+    ["Guarda a destra e a sinistra", "Una strada. Le auto non si fermano per gli anatroccoli. Il semaforo mostra quando ne arriva una.", "Costruisci un ponte che parta circa cinque passi prima della strada. Se è troppo basso, un'auto lo butta giù."],
+    ["La volpe", "Più avanti vive una volpe. Sta lontana da Mamma, ma non dagli anatroccoli da soli.", "Chiama spaventa la volpe e la manda nella tana per qualche secondo. Una chiamata sola non basterà."],
+    ["Il tuffo", "La roccia arriva fin dentro l'acqua. In superficie non passa nessuno.", "Scegli Tuffo, poi tocca un anatroccolo che nuota verso la roccia."],
+    ["In fila indiana", "Qui gli anatroccoli seguono Mamma in fila. Lei cammina con loro e aspetta quando la fila si spezza.", "Mamma è saltata su e aspetta. In fila nessuno supera chi costruisce, quindi Seduto non serve."],
+    ["Il fiume sbagliato", "Il fiume sotto il buco passa oltre lo stagno e cade giù dal bordo. Nessuno deve finirci dentro."],
+    ["Mamma aspetta", "Mamma vola sopra il tombino. Il primo anatroccolo della fila la seguirebbe dritto dentro.", "Dai Costruire al primo anatroccolo proprio sul bordo. La pausa aiuta a mirare."],
+    ["Sotto la strada", "Di nuovo una strada, e niente rametti. Guarda cosa scorre lì sotto."],
+    ["La porta di roccia", "La corrente spinge gli anatroccoli contro la roccia. Tuffo li fa passare sotto."],
+    ["L'avvallamento", "La volpe vive nell'avvallamento, e stavolta Mamma non può chiamare. Passale sopra la testa."],
+    ["Due tombini", "Due tombini. L'anatroccolo che ha costruito il primo ponte arriva per primo anche al secondo."],
+    ["In fila sulla strada", "Mamma attraversa la strada senza guardare. La fila la seguirebbe sotto le ruote."],
+    ["Stai vicino a Mamma", "Gli anatroccoli nella fila di Mamma sono al sicuro dalla volpe. La fila si spezza al gradino.", "Costruisci in fretta, e intanto fai Chiamare Mamma per tenere la volpe nella tana."],
+    ["Su e sotto", "Su per il gradino, giù attraverso la sabbia, sotto la roccia."],
+    ["La grande sgambettata", "Un gradino, una strada, una volpe, un masso e un fiume. Una cosa alla volta."],
+    ["Bravo cane", "Più avanti vive un cane. Non fa male a nessuno, ma non lascia passare nessun anatroccolo. Davanti a lui tornano indietro.", "Sono nati tutti. Chiama manda il cane nella cuccia per qualche secondo."],
+    ["La cavallina", "Stavolta Mamma non può chiamare. Ma un cane non è poi così alto.", "Scegli Svolazzo, poi tocca un anatroccolo appena prima che arrivi al cane."],
+    ["Il cane nell'avvallamento", "Stavolta Mamma non può chiamare. Il cane resta giù nel suo avvallamento.", "Costruisci prima che cominci l'avvallamento. I rametti portano tutti sopra la testa del cane."],
+    ["Arri!", "Lassù cammina un cavallo. Prima tutti devono salire il gradino.", "Un anatroccolo che cammina verso il cavallo ci sale sopra. Arriva in fondo al recinto e salta giù dalla sua schiena, in alto e lontano."],
+    ["La volpe nel recinto", "Una volpe si aggira nel recinto. Non raggiunge un anatroccolo a cavallo, solo quelli a piedi."],
+    ["Il guardiano", "Il cane tiene tutti lontani dalla strada. Un ponte che parte prima del suo terreno passa sopra il cane e sopra le auto."],
+    ["Ferma!", "Non tutte le cavalcate finiscono bene. Questo cavallo butta i suoi cavalieri dritti nel tombino."],
+    ["A cuccia", "Prima oltre il cane, poi oltre il tombino. Dietro il cane nessuno può tornare di corsa al nido."],
+    ["Il cavallo e il fiume", "Il cavallo butta tutti oltre il muro, nel fiume. Il resto tocca a te."],
+    ["Tutti in fila", "Mamma passa tranquilla davanti al cane. La sua fila no. E dietro il cane una volpe aspetta i ritardatari."],
+    ["Due cani", "Una chiamata manda a casa tutti e due i cani, ma solo per qualche secondo. Aspetta che tutti siano vicini alla cuccia successiva."],
+    ["Due cavalli", "Il primo cavallo solleva tutti fin sul prato. Lassù una volpe aspetta chi va a piedi."],
+    ["Sabbia e sella", "In alto il masso sbarra la strada. Ascolta: zoccoli, giù nel tunnel."],
+    ["Cavaliere di strada", "Il cavallo butta i suoi cavalieri oltre la strada. Dall'altra parte un cane li rimanda subito indietro."],
+    ["Sotto il cane", "Niente chiamate, niente rametti, niente balzi. Ma il terreno è morbido appena prima del cane."],
+    ["Le rapide", "Il fiume finisce in una cascata. Chi ci cade è perso.", "Svolazzo funziona anche dall'acqua. Tocca ogni anatroccolo poco prima del bordo."],
+    ["In alto a cavallo", "Il cavallo solleva tutti in cima alla rupe. Lassù c'è ancora un gradino di mezzo."],
+    ["Scava, tuffati, cavalca", "Giù attraverso la sabbia, sotto la roccia, e al resto pensa il cavallo sulla riva."],
+    ["Amico e nemico", "Una chiamata scaccia la volpe e manda a casa il cane. Tutti e due tornano. Chi aspetta davanti al cane torna verso la volpe."],
+    ["Tutta la fattoria", "Un cane, un gradino, un cavallo, una volpe, un masso e un fiume. Una cosa alla volta."]
+  ],
+  es: [
+    ["Primeros pasos", "Los patitos caminan todo recto y se dan la vuelta ante cualquier cosa más alta que un bloque.", "Ese escalón es demasiado alto. Elige Construir y toca un patito unos pasos antes del escalón.", "La casa es el estanque. Quien llega a él está a salvo."],
+    ["Cuidado con el hueco", "Una alcantarilla más adelante. Quien cae dentro se pierde.", "Sienta a un patito para que los demás esperen. Luego deja que el primero use Construir desde el borde.", "El puente está listo. Toca al patito sentado para que pasen todos."],
+    ["Bajo la roca", "Mamá vuela por encima de la roca. Los patitos no pueden.", "Hay agua bajo la arena. Elige Cavar y toca un patito que esté sobre arena.", "Los patos nadan. El agua es un camino, no un peligro."],
+    ["Salta y llama", "Esta vez no hay ramitas. Aletear levanta a un patito por encima de un escalón.", "Elige Aletear y toca cada patito justo antes del escalón.", "Uno vuelve hacia la alcantarilla. Llamar hace que todos miren hacia Mamá."],
+    ["El largo camino a casa", "Todo lo que has aprendido hasta ahora, en un solo paseo.", "El escalón de delante es demasiado alto. Dale Construir a un patito unos pasos antes.", "Una alcantarilla. Sienta a un patito para que los demás esperen mientras otro construye el puente.", "La roca es demasiado alta, pero hay agua bajo la arena. Cava."],
+    ["Río abajo", "Primero el escalón. Ya sabes qué hacer.", "El río tiene corriente. Arrastra a los patitos, y no pueden nadar contra ella."],
+    ["Mira a los dos lados", "Una carretera. Los coches no paran por los patitos. El semáforo muestra cuándo viene uno.", "Construye un puente que empiece unos cinco pasos antes de la carretera. Si queda muy bajo, un coche lo derriba."],
+    ["El zorro", "Más adelante vive un zorro. Se mantiene lejos de Mamá, pero no de los patitos solos.", "Llamar asusta al zorro y lo manda a su madriguera unos segundos. Una sola llamada no bastará."],
+    ["La zambullida", "La roca llega hasta dentro del agua. Nadie pasa por la superficie.", "Elige Bucear y toca un patito que nade hacia la roca."],
+    ["En fila india", "Aquí los patitos siguen a Mamá en fila. Ella camina con ellos y espera cuando la fila se rompe.", "Mamá ha saltado arriba y espera. En la fila nadie adelanta al que construye, así que no hace falta Sentar."],
+    ["El río equivocado", "El río bajo el agujero pasa de largo el estanque y cae por el borde. Nadie debería caer en él."],
+    ["Mamá espera", "Mamá vuela por encima de la alcantarilla. El primer patito de la fila la seguiría directo adentro.", "Dale Construir al primer patito justo en el borde. La pausa ayuda a apuntar."],
+    ["Bajo la calle", "Otra carretera, y sin ramitas. Mira lo que corre por debajo."],
+    ["La puerta de roca", "La corriente aprieta a los patitos contra la roca. Bucear los lleva por debajo."],
+    ["La hondonada", "El zorro vive en la hondonada, y esta vez Mamá no puede llamar. Pasa por encima de su cabeza."],
+    ["Dos alcantarillas", "Dos alcantarillas. El patito que construyó el primer puente llega también primero a la segunda."],
+    ["En fila por la carretera", "Mamá cruza la carretera sin mirar. La fila la seguiría bajo las ruedas."],
+    ["Cerca de Mamá", "Los patitos de la fila de Mamá están a salvo del zorro. La fila se rompe en el escalón.", "Construye rápido, y haz que Mamá use Llamar para mantener al zorro en su madriguera mientras tanto."],
+    ["Arriba y por debajo", "Arriba por el escalón, abajo por la arena, por debajo de la roca."],
+    ["El gran paseo", "Un escalón, una carretera, un zorro, una roca y un río. Una cosa cada vez."],
+    ["Buen perro", "Más adelante vive un perro. No hace daño a nadie, pero no deja pasar a ningún patito. Se dan la vuelta ante él.", "Ya han nacido todos. Llamar manda al perro a su caseta unos segundos."],
+    ["Saltar al potro", "Esta vez Mamá no puede llamar. Pero un perro no es muy alto.", "Elige Aletear y toca un patito justo antes de que llegue al perro."],
+    ["El perro en la hondonada", "Esta vez Mamá no puede llamar. El perro se queda abajo en su hondonada.", "Construye antes de que empiece la hondonada. Las ramitas llevan a todos por encima de la cabeza del perro."],
+    ["¡Arre!", "Ahí arriba camina un caballo. Primero todos tienen que subir el escalón.", "Un patito que camina hacia el caballo se sube. Llega hasta el final del cercado y salta desde su lomo, alto y lejos."],
+    ["El zorro en el cercado", "Un zorro ronda por el cercado. No alcanza a un patito a caballo, solo a los que van a pie."],
+    ["El vigilante", "El perro mantiene a todos lejos de la carretera. Un puente que empiece antes de su terreno pasa por encima del perro y de los coches."],
+    ["¡So!", "No todos los paseos a caballo acaban bien. Este caballo lanza a sus jinetes directos a la alcantarilla."],
+    ["A la caseta", "Primero pasar al perro, luego cruzar la alcantarilla. Detrás del perro nadie puede volver corriendo al nido."],
+    ["El caballo y el río", "El caballo lanza a todos por encima del muro, al río. El resto es cosa tuya."],
+    ["Todos en fila", "Mamá pasa tranquilamente junto al perro. Su fila no. Y detrás del perro un zorro espera a los rezagados."],
+    ["Dos perros", "Una llamada manda a casa a los dos perros, pero solo unos segundos. Espera a que todos estén cerca de la siguiente caseta."],
+    ["Dos caballos", "El primer caballo sube a todos al prado. Ahí arriba un zorro espera a quien vaya a pie."],
+    ["Arena y montura", "Arriba la roca cierra el paso. Escucha: cascos, abajo en el túnel."],
+    ["Jinete de carretera", "El caballo lanza a sus jinetes por encima de la carretera. Al otro lado un perro los manda de vuelta enseguida."],
+    ["Bajo el perro", "Sin llamadas, sin ramitas, sin saltos. Pero el suelo es blando justo antes del perro."],
+    ["Los rápidos", "El río acaba en una cascada. Quien cae por ella se pierde.", "Aletear también funciona desde el agua. Toca cada patito poco antes del borde."],
+    ["A lomos del caballo", "El caballo sube a todos a lo alto del barranco. Ahí arriba todavía hay un escalón en medio."],
+    ["Cavar, bucear, cabalgar", "Abajo por la arena, por debajo de la roca, y el caballo de la orilla hace el resto."],
+    ["Amigo y enemigo", "Una llamada espanta al zorro y manda al perro a casa. Los dos vuelven. Quien espera delante del perro camina de vuelta hacia el zorro."],
+    ["Toda la granja", "Un perro, un escalón, un caballo, un zorro, una roca y un río. Una cosa cada vez."]
+  ],
+  th: [
+    ['ก้าวแรก', 'ลูกเป็ดเดินตรงไปข้างหน้า และหันกลับเมื่อเจออะไรที่สูงกว่าหนึ่งบล็อก', 'ขั้นนี้สูงเกินไป เลือก สร้าง แล้วแตะลูกเป็ดก่อนถึงขั้นสักสองสามก้าว', 'บ้านคือสระน้ำ ใครลงไปในสระแล้วก็ปลอดภัย'],
+    ['ระวังช่องว่าง', 'ข้างหน้ามีท่อระบายน้ำ ใครตกลงไปก็หายไปเลย', 'ให้ลูกเป็ดตัวหนึ่ง นั่ง เพื่อให้ตัวอื่นรอ แล้วให้ตัวหน้าสุด สร้าง สะพานจากขอบ', 'สะพานเสร็จแล้ว แตะลูกเป็ดที่นั่งอยู่เพื่อปล่อยทุกตัวไป'],
+    ['ใต้ก้อนหิน', 'แม่เป็ดบินข้ามก้อนหินได้ แต่ลูกเป็ดบินไม่ได้', 'ใต้ทรายมีน้ำ เลือก ขุด แล้วแตะลูกเป็ดที่ยืนบนทราย', 'เป็ดว่ายน้ำได้ น้ำคือเส้นทาง ไม่ใช่อันตราย'],
+    ['กระโดดและเรียก', 'คราวนี้ไม่มีกิ่งไม้ กระโดด ช่วยยกลูกเป็ดหนึ่งตัวข้ามขั้น', 'เลือก กระโดด แล้วแตะลูกเป็ดแต่ละตัวก่อนถึงขั้นนิดเดียว', 'มีตัวหนึ่งเดินกลับไปทางท่อระบายน้ำ เรียก ทำให้ทุกตัวหันมาหาแม่'],
+    ['ทางกลับบ้านที่ยาวไกล', 'ทุกอย่างที่เรียนมา รวมอยู่ในเส้นทางเดียว', 'ขั้นข้างหน้าสูงเกินไป ให้ลูกเป็ดตัวหนึ่ง สร้าง ก่อนถึงสักสองสามก้าว', 'ท่อระบายน้ำ ให้ตัวหนึ่ง นั่ง เพื่อให้ตัวอื่นรอ ระหว่างที่อีกตัวสร้างสะพาน', 'ก้อนหินสูงเกินไป แต่ใต้ทรายมีน้ำ ขุดเลย'],
+    ['ตามน้ำ', 'ขั้นก่อน เธอรู้แล้วว่าต้องทำอะไร', 'แม่น้ำมีกระแสน้ำ มันพาลูกเป็ดไป และลูกเป็ดว่ายทวนน้ำไม่ได้'],
+    ['มองซ้ายมองขวา', 'ถนน รถไม่หยุดให้ลูกเป็ด สัญญาณไฟบอกว่ารถกำลังมา', 'สร้างสะพานโดยเริ่มก่อนถึงถนนราวห้าก้าว ถ้าต่ำเกินไป รถจะชนพัง'],
+    ['หมาจิ้งจอก', 'ข้างหน้ามีหมาจิ้งจอก มันไม่กล้าเข้าใกล้แม่เป็ด แต่กล้าเข้าหาลูกเป็ดที่อยู่ตัวเดียว', 'เรียก ทำให้หมาจิ้งจอกหนีเข้ารังไม่กี่วินาที เรียกครั้งเดียวไม่พอ'],
+    ['เป็ดดำน้ำ', 'ก้อนหินจมลงไปในน้ำ ไม่มีใครว่ายผ่านบนผิวน้ำได้', 'เลือก ดำน้ำ แล้วแตะลูกเป็ดที่ว่ายเข้าหาก้อนหิน'],
+    ['เดินเรียงแถว', 'ด่านนี้ลูกเป็ดเดินตามแม่เป็นแถว แม่เดินไปด้วยและรอเมื่อแถวขาด', 'แม่กระโดดขึ้นไปแล้วรออยู่ ในแถวไม่มีใครแซงตัวที่กำลังสร้าง จึงไม่ต้องใช้ นั่ง'],
+    ['แม่น้ำผิดทาง', 'แม่น้ำใต้หลุมไหลผ่านสระน้ำไปแล้วตกขอบ อย่าให้ใครตกลงไป'],
+    ['แม่รออยู่', 'แม่เป็ดบินข้ามท่อระบายน้ำ ลูกเป็ดตัวแรกในแถวจะเดินตามแม่ตกลงไปเลย', 'ให้ลูกเป็ดตัวแรก สร้าง ตรงขอบพอดี หยุดเกมไว้จะเล็งง่ายขึ้น'],
+    ['ใต้ถนน', 'ถนนอีกแล้ว และไม่มีกิ่งไม้ ลองดูว่ามีอะไรไหลอยู่ข้างใต้'],
+    ['ประตูหิน', 'กระแสน้ำดันลูกเป็ดติดกับก้อนหิน ดำน้ำ พามันลอดใต้หินไปได้'],
+    ['แอ่งดิน', 'หมาจิ้งจอกอยู่ในแอ่ง และคราวนี้แม่เรียกไม่ได้ ข้ามหัวมันไปเลย'],
+    ['ท่อคู่', 'ท่อระบายน้ำสองแห่ง ลูกเป็ดที่สร้างสะพานแรกจะไปถึงแห่งที่สองก่อนใคร'],
+    ['เรียงแถวข้ามถนน', 'แม่เป็ดข้ามถนนโดยไม่มอง ทั้งแถวจะเดินตามแม่เข้าไปใต้ล้อรถ'],
+    ['อยู่ใกล้แม่ไว้', 'ลูกเป็ดในแถวของแม่ปลอดภัยจากหมาจิ้งจอก แต่แถวจะขาดตรงขั้น', 'สร้างให้เร็ว และให้แม่ เรียก เพื่อให้หมาจิ้งจอกอยู่ในรังระหว่างนั้น'],
+    ['ขึ้นแล้วลอดใต้', 'ขึ้นขั้น ลงผ่านทราย แล้วลอดใต้ก้อนหิน'],
+    ['เตาะแตะครั้งใหญ่', 'ขั้น ถนน หมาจิ้งจอก ก้อนหิน และแม่น้ำ ค่อย ๆ ทำทีละอย่าง'],
+    ['หมาแสนดี', 'ข้างหน้ามีหมา มันไม่ทำร้ายใคร แต่ไม่ยอมให้ลูกเป็ดผ่าน ลูกเป็ดจะหันกลับเมื่อเจอมัน', 'ทุกตัวฟักออกมาแล้ว เรียก ทำให้หมากลับเข้าบ้านของมันไม่กี่วินาที'],
+    ['กระโดดข้ามหมา', 'คราวนี้แม่เรียกไม่ได้ แต่หมาก็ไม่ได้สูงเท่าไร', 'เลือก กระโดด แล้วแตะลูกเป็ดก่อนถึงตัวหมานิดเดียว'],
+    ['หมาในแอ่ง', 'คราวนี้แม่เรียกไม่ได้ หมาอยู่ข้างล่างในแอ่งของมัน', 'สร้างก่อนถึงแอ่ง กิ่งไม้จะพาทุกตัวข้ามหัวหมาไป'],
+    ['ฮี้ ไปเลย', 'ข้างบนนั้นมีม้าเดินอยู่ แต่ก่อนอื่นทุกตัวต้องขึ้นขั้นให้ได้', 'ลูกเป็ดที่เดินไปหาม้าจะขึ้นขี่ ไปจนสุดคอก แล้วกระโดดลงจากหลังม้า ทั้งสูงและไกล'],
+    ['หมาจิ้งจอกในคอกม้า', 'มีหมาจิ้งจอกเดินอยู่ในคอก มันจับลูกเป็ดบนหลังม้าไม่ได้ จับได้แต่ตัวที่เดินอยู่'],
+    ['ผู้เฝ้าทาง', 'หมากันทุกตัวไม่ให้ไปถึงถนน สะพานที่เริ่มก่อนถึงเขตของหมา จะข้ามทั้งหมาและรถ'],
+    ['หยุดก่อน!', 'ขี่ม้าไม่ได้จบดีทุกครั้ง ม้าตัวนี้เหวี่ยงผู้ขี่ลงท่อระบายน้ำตรง ๆ'],
+    ['กลับเข้าบ้านหมา', 'ผ่านหมาก่อน แล้วค่อยข้ามท่อระบายน้ำ เมื่ออยู่หลังหมาแล้ว ไม่มีใครวิ่งกลับไปที่รังได้'],
+    ['ม้ากับแม่น้ำ', 'ม้าเหวี่ยงทุกตัวข้ามกำแพงลงแม่น้ำ ที่เหลือเป็นหน้าที่ของเธอ'],
+    ['อยู่ในแถวนะ', 'แม่เป็ดเดินผ่านหมาไปเฉย ๆ แต่แถวของแม่ผ่านไม่ได้ และหลังหมายังมีหมาจิ้งจอกรอตัวที่ตามไม่ทัน'],
+    ['หมาสองตัว', 'เรียกครั้งเดียวหมาทั้งสองตัวกลับบ้าน แต่แค่ไม่กี่วินาที รอให้ทุกตัวเข้าใกล้บ้านหมาหลังถัดไปก่อน'],
+    ['ม้าสองตัว', 'ม้าตัวแรกยกทุกตัวขึ้นไปบนทุ่งหญ้า ข้างบนนั้นมีหมาจิ้งจอกรอตัวที่เดินอยู่'],
+    ['ทรายกับอานม้า', 'ข้างบนก้อนหินขวางทางอยู่ ฟังสิ เสียงกีบม้า ข้างล่างในอุโมงค์'],
+    ['ขี่ม้าข้ามถนน', 'ม้าเหวี่ยงผู้ขี่ข้ามถนน แต่อีกฝั่งมีหมาที่ส่งพวกมันกลับมาทันที'],
+    ['ลอดใต้หมา', 'ไม่มีเรียก ไม่มีกิ่งไม้ ไม่มีกระโดด แต่ดินก่อนถึงหมานุ่มนะ'],
+    ['แก่งน้ำเชี่ยว', 'แม่น้ำจบที่น้ำตก ใครตกลงไปก็หายไปเลย', 'กระโดด ใช้ในน้ำได้ด้วย แตะลูกเป็ดแต่ละตัวก่อนถึงขอบนิดเดียว'],
+    ['บนหลังม้าสูง', 'ม้ายกทุกตัวขึ้นหน้าผา แต่ข้างบนยังมีขั้นขวางอยู่อีกขั้น'],
+    ['ขุด ดำน้ำ ขี่ม้า', 'ลงผ่านทราย ลอดใต้ก้อนหิน แล้วม้าที่ริมฝั่งจะจัดการที่เหลือเอง'],
+    ['มิตรและศัตรู', 'เรียกครั้งหนึ่งไล่หมาจิ้งจอกและส่งหมากลับบ้าน แต่ทั้งคู่จะกลับมา ใครรออยู่หน้าหมาก็จะเดินกลับไปหาหมาจิ้งจอก'],
+    ['ทั้งฟาร์ม', 'หมา ขั้น ม้า หมาจิ้งจอก ก้อนหิน และแม่น้ำ ค่อย ๆ ทำทีละอย่าง']
+  ]
+};
+for (const l in LEVEL_TEXT) LEVEL_TEXT[l].forEach((t, i) => { LEVELS[i].name[l] = t[0]; LEVELS[i].hints.forEach((h, k) => { if (t[k + 1]) h[l] = t[k + 1]; }); });
 function tr(key, vars) {
   let str = T[lang][key]; if (str === undefined) str = T.en[key] || key;
   if (vars) for (const k in vars) str = str.replace('{' + k + '}', vars[k]);
@@ -2233,7 +2645,7 @@ function signMaterial() {
   const c2 = cv.getContext('2d'), word = tr('sign');
   c2.fillStyle = '#fffaf0'; c2.fillRect(0, 0, 256, 128);
   c2.lineWidth = 12; c2.strokeStyle = '#12303a'; c2.strokeRect(6, 6, 244, 116);
-  c2.fillStyle = '#12303a'; c2.font = '900 ' + (word.length > 4 ? 56 : 76) + 'px "Grandstander","Trebuchet MS",sans-serif'; c2.textAlign = 'center'; c2.textBaseline = 'middle';
+  c2.fillStyle = '#12303a'; c2.font = '900 ' + (word.length > 4 ? 56 : lang === 'th' ? 64 : 76) + 'px "Grandstander","Trebuchet MS",sans-serif'; c2.textAlign = 'center'; c2.textBaseline = 'middle';
   c2.fillText(word, 128, 70);
   return (signMats[lang] = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) }));
 }
@@ -2647,14 +3059,14 @@ let hud = {};
 function syncHud() {
   const set = (id, val) => { if (hud[id] !== val) { hud[id] = val; $(id).textContent = val; } };
   set('st-home', game.saved); set('st-lost', game.lost); set('st-total', game.L.total); set('st-need', game.L.need);
-  set('lvl-label', tr('level') + ' ' + (cur + 1) + ' · ' + game.L.name[lang]);
+  set('lvl-label', tr('level') + ' ' + (cur + 1) + ' · ' + loc(game.L.name));
   for (const s of SKILLS) {
     set('ct-' + s, game.skills[s]);
     const e = game.skills[s] <= 0; if (hud['e' + s] !== e) { hud['e' + s] = e; $('sk-' + s).classList.toggle('empty', e); }
   }
 }
 let hintAt = 0, hintTimer = 0, hintNow = null;
-function showHint(h) { hintNow = h; const el = $('hint'); el.textContent = h[lang]; el.classList.remove('off'); hintTimer = 9; }
+function showHint(h) { hintNow = h; const el = $('hint'); el.textContent = loc(h); el.classList.remove('off'); hintTimer = 9; }
 function clearDucks() { for (const v of vis) if (v) scene.remove(v.root); vis = []; }
 function syncMusic() { Sound.music(mode !== 'menu' && !paused && !document.hidden); }
 function setPaused(p) {
@@ -2697,7 +3109,7 @@ function drawLevelList() {
     const n = starsFor(lv, store.best[i] || 0); sum += n;
     const li = document.createElement('li'), b = document.createElement('button');
     b.className = 'lv' + (n ? ' done' : ''); b.type = 'button';
-    b.title = lv.name[lang]; b.setAttribute('aria-label', tr('level') + ' ' + (i + 1) + ': ' + lv.name[lang] + ', ' + n + '/3');
+    b.title = loc(lv.name); b.setAttribute('aria-label', tr('level') + ' ' + (i + 1) + ': ' + loc(lv.name) + ', ' + n + '/3');
     const num = document.createElement('span'); num.className = 'num'; num.textContent = i + 1;
     const st = document.createElement('span'); st.className = 'stars'; st.append(document.createElement('i'), document.createElement('i'), document.createElement('i'));
     paintStars(st, n);
@@ -2772,7 +3184,7 @@ function applyLang() {
   }
   $('btn-lang').textContent = lang.toUpperCase();
   setPaused(paused); setSoundIcon(); restTip(); hud = {}; syncHud(); drawLevelList();
-  if (hintNow && !$('hint').classList.contains('off')) $('hint').textContent = hintNow[lang];
+  if (hintNow && !$('hint').classList.contains('off')) $('hint').textContent = loc(hintNow);
   if (mode === 'over') paintEnd();
   if (signBoard) signBoard.material[4] = signMaterial();
   if (renderer) resize();
@@ -2791,7 +3203,7 @@ $('btn-speed').addEventListener('click', cycleSpeed);
 $('btn-follow').addEventListener('click', () => setFollow(!follow));
 let sitTarget = null;
 $('sit-marker').addEventListener('click', () => { if (!sitTarget) return; setFollow(false); view.tx = sitTarget.x; view.ty = sitTarget.y + 2; clampView(); });
-$('btn-lang').addEventListener('click', () => { lang = lang === 'de' ? 'en' : 'de'; store.lang = lang; saveStore(); applyLang(); });
+$('btn-lang').addEventListener('click', () => { lang = LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length]; store.lang = lang; saveStore(); applyLang(); });
 $('btn-sound').addEventListener('click', () => {
   store.sound = store.sound === 2 ? 1 : store.sound === 1 ? 0 : 2; saveStore(); setSoundIcon();
   Sound.unlock(); Sound.refresh(); if (store.sound >= 1) Sound.play('peep');
